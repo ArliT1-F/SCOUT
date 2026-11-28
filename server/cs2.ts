@@ -1,7 +1,7 @@
 import {execFile} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import {existsSync} from 'node:fs';
-import {mkdir,readFile,rename,writeFile} from 'node:fs/promises';
+import {mkdir,readdir,readFile,rename,stat,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 // Connecting CS2 without touching a folder. CS2 sends live match data to SCOUT through a Game State
@@ -17,6 +17,8 @@ import path from 'node:path';
 export const CFG_FILE='gamestate_integration_overlay.cfg';
 export const DEFAULT_GSI_TOKEN='CHANGE_ME';
 export const GSI_TOKEN_FILE='gsi_token.txt';
+// A CS2 cfg folder the operator pointed SCOUT at by hand (a Steam library our search cannot see).
+export const CS2_DIR_FILE='cs2_cfg_dir.txt';
 const CS2_CFG=path.join('steamapps','common','Counter-Strike Global Offensive','game','csgo','cfg');
 
 // The cfg text. config/gamestate_integration_overlay.cfg is the same file with CHANGE_ME and port
@@ -108,7 +110,41 @@ export interface Cs2Status {
  tokenSet:boolean;
  port:number;
 }
-export interface Cs2Connection {status():Promise<Cs2Status>;connect(options?:{newToken?:boolean}):Promise<Cs2Status&{written:string[]}>}
+export class Cs2FolderError extends Error {}
+export interface Cs2ConnectResult extends Cs2Status {written:string[];disabled:string[]}
+export interface Cs2Connection {status():Promise<Cs2Status>;connect(options?:{newToken?:boolean;dir?:string}):Promise<Cs2ConnectResult>}
+
+// What an operator pastes when CS2 was not found: the cfg folder itself, the CS2 install folder, or
+// a Steam library folder. Returns the cfg folder, or null when none of those shapes exists.
+export async function resolveCs2Dir(input:string,isDir:(dir:string)=>Promise<boolean>=async dir=>{try{return (await stat(dir)).isDirectory()}catch{return false}}):Promise<string|null>{
+ const raw=input.trim().replace(/^"(.*)"$/,'$1').replace(/[\\/]+$/,'');
+ if(!raw) return null;
+ const p=/^[a-zA-Z]:[\\/]|\\/.test(raw)?path.win32:path;
+ const game=p.join('Counter-Strike Global Offensive','game','csgo','cfg');
+ for(const candidate of [raw,p.join(raw,'cfg'),p.join(raw,'csgo','cfg'),p.join(raw,'game','csgo','cfg'),p.join(raw,'common',game),p.join(raw,'steamapps','common',game)]){
+  const parts=candidate.split(/[\\/]+/).map(part=>part.toLowerCase());
+  if(parts.at(-1)==='cfg'&&parts.at(-2)==='csgo'&&await isDir(candidate)) return candidate;
+ }
+ return null;
+}
+
+// Another Game State Integration file aimed at this host but carrying a different token only produces
+// rejected packets (an earlier install's file, a renamed copy). Those are switched off by renaming them
+// to .cfg.disabled, which CS2 ignores and an operator can undo. Files aimed anywhere else are untouched.
+async function disableStaleFiles(dir:string,port:number,token:string):Promise<string[]>{
+ const disabled:string[]=[];
+ let names:string[]=[];try{names=await readdir(dir)}catch{return disabled}
+ for(const name of names){
+  if(name===CFG_FILE||!/^gamestate_integration_.*\.cfg$/i.test(name)) continue;
+  let text='';try{text=await readFile(path.join(dir,name),'utf8')}catch{continue}
+  const uri=/"uri"\s+"([^"]+)"/i.exec(text)?.[1]||'';
+  const aimedHere=new RegExp(`^https?://(127\\.0\\.0\\.1|localhost):${port}/gsi/?$`,'i').test(uri);
+  const theirs=/"token"\s+"([^"]*)"/i.exec(text)?.[1];
+  if(!aimedHere||theirs===token) continue;
+  try{await rename(path.join(dir,name),path.join(dir,`${name}.disabled`));disabled.push(name)}catch{}
+ }
+ return disabled;
+}
 
 // The host's half: knows the token and the port, writes the file. `dataDir` is the working directory,
 // where gsi_token.txt lives; `setToken` updates the running host so CS2's next packet is accepted.
@@ -127,7 +163,14 @@ export function cs2Connection(options:{port:number;dataDir?:string;token:()=>str
  };
  return {
   status:()=>describe(),
-  async connect({newToken=false}={}){
+  async connect({newToken=false,dir}={}){
+   // A folder the operator chose is checked, remembered for every later search, and used straight away.
+   if(dir!==undefined){
+    const chosen=await resolveCs2Dir(dir);
+    if(!chosen) throw new Cs2FolderError('That folder is not a CS2 install. Pick the folder that contains game\\csgo\\cfg (Steam → Counter-Strike 2 → Manage → Browse local files).');
+    await writeFile(path.join(dataDir,CS2_DIR_FILE),chosen+'\n');
+    process.env.SCOUT_CS2_CFG_DIR=chosen;
+   }
    let token=options.token();
    if(newToken||!token||token===DEFAULT_GSI_TOKEN){
     token=newGsiToken();
@@ -142,11 +185,12 @@ export function cs2Connection(options:{port:number;dataDir?:string;token:()=>str
     await mkdir(path.join(dataDir,'config'),{recursive:true});
     await writeFile(path.join(dataDir,'config',CFG_FILE),text);
    }
-   const written:string[]=[];
-   for(const dir of await search()){
-    try{await writeFile(path.join(dir,CFG_FILE),text);written.push(dir)}catch{}
+   const written:string[]=[],disabled:string[]=[];
+   for(const folder of await search()){
+    try{await writeFile(path.join(folder,CFG_FILE),text);written.push(folder)}catch{continue}
+    disabled.push(...await disableStaleFiles(folder,options.port,token));
    }
-   return {...await describe(),written};
+   return {...await describe(),written,disabled};
   },
  };
 }

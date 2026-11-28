@@ -708,6 +708,19 @@ input,select{background:var(--bg-soft);border:1px solid var(--line);border-radiu
 .startgg-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:0 22px 16px}
 .startgg-actions small{flex:1 1 260px;color:var(--text-dim);font-size:11px}
 @media(max-width:850px){.startgg-form{grid-template-columns:1fr}}
+.cs2-connect{display:grid;gap:10px;margin-top:12px;padding:12px 14px;border:1px solid var(--line-soft);border-radius:8px;background:var(--bg-soft)}
+.cs2-connect-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.cs2-connect-text{display:grid;gap:4px;min-width:0;flex:1 1 260px}
+.cs2-connect-text b{font-size:12.5px}
+.cs2-connect-text small,.cs2-connect-note,.cs2-connect-folder small{color:var(--text-dim);font-size:11px;line-height:1.5}
+.cs2-connect-actions{display:flex;flex-wrap:wrap;gap:8px}
+.cs2-connect-folder{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;align-items:end}
+.cs2-connect-folder small{grid-column:1/-1}
+.cs2-connect-link{justify-self:start;appearance:none;border:0;background:none;padding:0;color:var(--accent-bright);font-size:11px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.cs2-connect-error,.cs2-connect-notice{margin:0;font-size:11.5px;line-height:1.5}
+.cs2-connect-error{color:var(--bad,#ff8a9a)}
+.cs2-connect-notice{color:var(--ok,#8ce0b4)}
+@media(max-width:700px){.cs2-connect-folder{grid-template-columns:1fr}}
 .toggle-field{display:flex;align-items:center;gap:10px;align-self:end;min-height:38px;padding:0 12px;border:1px solid var(--line-soft);border-radius:8px;background:var(--bg-soft);font-size:12px;cursor:pointer}
 .toggle-field input{accent-color:var(--accent);width:15px;height:15px}
 .sponsor-rows{display:grid;gap:10px;padding:0 22px 14px}

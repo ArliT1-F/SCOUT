@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,readFile,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,mkdir,readdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {cs2Connection,CFG_FILE,DEFAULT_GSI_TOKEN,findCs2CfgDirs,GSI_TOKEN_FILE,gsiCfg,libraryFoldersFromVdf} from '../server/cs2';
+import {cs2Connection,CFG_FILE,CS2_DIR_FILE,Cs2FolderError,DEFAULT_GSI_TOKEN,findCs2CfgDirs,GSI_TOKEN_FILE,gsiCfg,libraryFoldersFromVdf,resolveCs2Dir} from '../server/cs2';
 
 // Connect CS2: finding CS2 the way the installer does, and writing its connection file with this
 // host's own token and port, so an operator never opens a folder.
@@ -66,5 +66,39 @@ test('in a checkout the committed template is never overwritten',async()=>{
   const result=await connection.connect();
   assert.equal(await readFile(path.join(root,'config',CFG_FILE),'utf8'),'template');
   assert.deepEqual(result.written,[],'no CS2 here, nothing written, and the caller is told so');
+ }finally{await rm(root,{recursive:true,force:true})}
+});
+
+test('a pasted CS2, install or Steam library folder resolves to the cfg folder',async()=>{
+ const win='D:\\SteamLibrary\\steamapps\\common\\Counter-Strike Global Offensive\\game\\csgo\\cfg';
+ const isDir=async(dir:string)=>dir.toLowerCase()===win.toLowerCase();
+ for(const input of [win,`"${win}\\"`,'D:\\SteamLibrary\\steamapps\\common\\Counter-Strike Global Offensive','D:\\SteamLibrary\\steamapps\\common\\Counter-Strike Global Offensive\\game','D:\\SteamLibrary\\steamapps','D:\\SteamLibrary'])
+  assert.equal((await resolveCs2Dir(input,isDir))?.toLowerCase(),win.toLowerCase(),input);
+ assert.equal(await resolveCs2Dir('C:\\Users\\op\\Documents',isDir),null,'anything else is refused');
+ assert.equal(await resolveCs2Dir('   ',isDir),null);
+});
+
+test('connecting to a chosen folder remembers it and switches off stale files aimed at SCOUT',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'scout-cs2-'));
+ try{
+  const data=path.join(root,'data'),library=path.join(root,'lib'),cfg=path.join(library,'steamapps','common','Counter-Strike Global Offensive','game','csgo','cfg');
+  await mkdir(data,{recursive:true});await mkdir(cfg,{recursive:true});
+  // An earlier install's copy under another name, aimed at this host with an old token, and an
+  // unrelated tool's file aimed elsewhere.
+  await writeFile(path.join(cfg,'gamestate_integration_scout_old.cfg'),gsiCfg('oldtoken',8123));
+  await writeFile(path.join(cfg,'gamestate_integration_othertool.cfg'),'"Other"\n{\n "uri" "http://127.0.0.1:3000/"\n "auth" { "token" "theirs" }\n}\n');
+  let token='0123456789abcdef0123456789abcdef';
+  const before=process.env.SCOUT_CS2_CFG_DIR;
+  try{
+   const connection=cs2Connection({port:8123,dataDir:data,token:()=>token,setToken:next=>{token=next},search:async()=>process.env.SCOUT_CS2_CFG_DIR?[process.env.SCOUT_CS2_CFG_DIR]:[]});
+   await assert.rejects(()=>connection.connect({dir:path.join(root,'nowhere')}),Cs2FolderError);
+   const result=await connection.connect({dir:library});
+   assert.deepEqual(result.written,[cfg]);
+   assert.equal((await readFile(path.join(data,CS2_DIR_FILE),'utf8')).trim(),cfg,'remembered for the next start');
+   assert.equal(await readFile(path.join(cfg,CFG_FILE),'utf8'),gsiCfg(token,8123));
+   assert.deepEqual(result.disabled,['gamestate_integration_scout_old.cfg']);
+   assert.ok((await readdir(cfg)).includes('gamestate_integration_scout_old.cfg.disabled'),'renamed, not deleted');
+   assert.ok((await readdir(cfg)).includes('gamestate_integration_othertool.cfg'),'other tools are left alone');
+  }finally{if(before===undefined)delete process.env.SCOUT_CS2_CFG_DIR;else process.env.SCOUT_CS2_CFG_DIR=before}
  }finally{await rm(root,{recursive:true,force:true})}
 });
