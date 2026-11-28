@@ -1,4 +1,5 @@
 import {Cs2Connect} from './cs2-connect';
+import {HostLog} from './host-log';
 import React,{useEffect,useState} from 'react';
 import {DownloadCard} from './site';
 import {TournamentsCard} from './platform-admin';
@@ -194,6 +195,7 @@ export function AppHome(){
       <div className={`lh-step ${receiving?'done':''}`}><b>3</b><div><div style={{fontWeight:700,fontSize:12}}>CS2 feed</div><div style={{color:'#9a8eac',fontSize:11}}>{receiving?'Receiving':cs2?.folders.some(folder=>folder.current)?'Connected · start or restart CS2':'Not connected yet'}</div></div></div>
      </div>
      <Cs2Connect receiving={receiving} canConnect compact/>
+     <HostLog defaultOpen={!receiving&&!!gsi?.rejectedAuth}/>
     </div>
 
     <div className="lh-col">

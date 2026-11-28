@@ -38,6 +38,12 @@ import {loadEnvFile} from './env.js';
 import {createAccountService} from './account-service.js';
 import {supabaseConfiguration} from './supabase-store.js';
 import {forwardAsyncErrors} from './async-routes.js';
+import {Logbook,mask} from './logbook.js';
+// The host log the app's Host log panel shows (server/logbook.ts). Captured before anything else runs,
+// so start-up lines are in it too; every secret the host knows is masked before a line is kept.
+const extraSecrets:Array<()=>string>=[];
+const SECRET_ENV=['SCOUT_PANEL_TOKEN','GSI_TOKEN','SCOUT_BETA_API_KEY','SCOUT_STARTGG_TOKEN','SUPABASE_SERVICE_ROLE_KEY','SCOUT_EMAIL_API_KEY','SCOUT_EMAIL_ENCRYPTION_KEY','OBS_WS_PASSWORD','DATABASE_URL'];
+const logbook=new Logbook(()=>[...SECRET_ENV.map(name=>String(process.env[name]||'')),...extraSecrets.map(read=>{try{return read()}catch{return ''}})]).capture();
 // Optional `.env` next to the working directory (copy .env.example). Real environment variables win;
 // a missing file is silent. This runs before any setting below is read, so `npm start` needs no shell
 // wrapper on Windows and systemd units can keep using EnvironmentFile=.
@@ -1018,7 +1024,10 @@ app.post('/gsi',(req,res)=>{
  if(req.body?.auth?.token!==(process.env.GSI_TOKEN||'CHANGE_ME')){
   // ~20 Hz of rejects would flood the console, so the reason is logged at most once per 10 s.
   const {log}=feed.reject('auth','invalid token');
-  if(log) console.warn(`[gsi] rejected a packet with an invalid token (${feed.rejectedAuth} rejected${feed.accepted?' so far, '+feed.accepted+' accepted':''}). The cfg auth token and GSI_TOKEN must match; this host is using the ${tokenSource} token.`);
+  // Only the last four characters of each token are shown: enough to tell which connection file CS2
+  // read (compare with the CS2 folder report from Connect CS2), not enough to reuse either token.
+  const sent=typeof req.body?.auth?.token==='string'?req.body.auth.token:'';
+  if(log) console.warn(`[gsi] rejected a packet: CS2 sent ${sent?`a token ending ${mask(sent)}`:'no token at all'}, this host expects ${mask(process.env.GSI_TOKEN||'CHANGE_ME')} (${tokenSource} token; ${feed.rejectedAuth} rejected${feed.accepted?', '+feed.accepted+' accepted':''}). CS2 is reading a connection file with another token: press Connect CS2, then fully restart CS2.`);
   res.status(401).json({error:'Invalid GSI token'});return
  }
  // The built-in token is printed in this repository and in every default cfg, so it proves nothing.
@@ -1124,6 +1133,26 @@ app.post('/api/remote/action',async(req,res)=>{
 // Connect CS2 (server/cs2.ts): find CS2's cfg folders and write the Game State Integration file with
 // this host's token and port, generating a private token first if the host still has the built-in one.
 // Full folder paths are shown only to a signed-in operator on this host; the website has no such route.
+// One line per CS2 folder and per connection file in it, so a mismatch can be read straight off the
+// Host log: CS2 sends to every gamestate_integration_*.cfg it finds when it starts.
+async function logCs2Report(){
+ try{
+  const folders=await cs2.report();
+  if(!folders.length){console.warn('[cs2] No CS2 folder found on this PC. If CS2 is installed, press Connect CS2 and paste its folder.');return}
+  const expected=mask(process.env.GSI_TOKEN||'CHANGE_ME');
+  for(const folder of folders){
+   console.log(`[cs2] CS2 folder: ${folder.dir}`);
+   if(!folder.files.length) console.warn('[cs2]   no connection files here: CS2 will not send anything to SCOUT from this install');
+   for(const file of folder.files) console[file.aimedHere&&!file.matches?'warn':'log'](`[cs2]   ${file.name} → ${file.uri} · token ending ${file.tokenEnd}${file.aimedHere?(file.matches?' · matches this host ✓':` · DOES NOT match this host (${expected})`):' · not for SCOUT'}`);
+  }
+ }catch{}
+}
+// The Host log panel. Audit access, because the log names accounts and addresses as they come and go.
+app.get('/api/logs',(req,res)=>{
+ if(!privateRead(req,res,'view-audit'))return;
+ const after=Number(req.query.after)||0;
+ res.json({entries:logbook.since(after)});
+});
 app.get('/api/cs2',async(req,res)=>{
  if(!signedInRead(req,res))return;
  try{res.json(await cs2.status())}catch{res.status(500).json({error:'CS2 could not be looked for on this PC.'})}
@@ -1135,6 +1164,8 @@ app.post('/api/cs2/connect',async(req,res)=>{
   const dir=typeof req.body?.dir==='string'?req.body.dir.slice(0,500):undefined;
   const result=await cs2.connect({newToken:req.body?.newToken===true,dir});
   audit.record(accessPrincipal(res),req.body?.newToken===true?'cs2.token.regenerate':'cs2.connect',`${result.written.length} CS2 folder(s) written`);
+  console.log(result.written.length?`[cs2] Connect CS2 wrote the connection file (token ${mask(process.env.GSI_TOKEN||'')}, port ${port}) to: ${result.written.join(' | ')}${result.disabled.length?` · switched off: ${result.disabled.join(', ')}`:''}. Fully restart CS2 now.`:'[cs2] Connect CS2 found no CS2 folder on this PC. Paste CS2\'s folder into the Connect CS2 card.');
+  await logCs2Report();
   broadcast();
   res.json(result);
  }catch(error:any){
@@ -1147,6 +1178,7 @@ app.post('/api/cs2/connect',async(req,res)=>{
 // for a single request, else the one the owner saved from the panel (config/startgg.json, see
 // server/startgg-token.ts), else SCOUT_STARTGG_TOKEN. It is never logged or echoed back.
 const startggTokens=await new StartggTokenStore().load();
+extraSecrets.push(()=>startggTokens.tokenFor());
 app.get('/api/startgg',(req,res)=>{if(!signedInRead(req,res))return;res.json(startggTokens.view())});
 const startggTokenSchema=z.object({token:z.string().trim().min(1).max(400)});
 app.put('/api/startgg/token',async(req,res)=>{
@@ -1376,4 +1408,4 @@ if(surface==='host'&&beta.mode==='hosted'){
  const refresh=()=>refreshPlatformSettings().then(()=>broadcast()).catch(()=>{});
  void refresh();setInterval(()=>void refresh(),15_000).unref();
 }
-server.listen(port,'0.0.0.0',()=>console.log('SCOUT host ready on port '+port+'\n[gsi] expecting CS2 pushes at '+feed.uri+' · token source: '+tokenSource+(tokenSource==='default'?' (built-in CHANGE_ME — set GSI_TOKEN before using a changed cfg token)':'')));
+server.listen(port,'0.0.0.0',()=>{console.log('SCOUT host ready on port '+port+'\n[gsi] expecting CS2 pushes at '+feed.uri+' · token source: '+tokenSource+(tokenSource==='default'?' (built-in CHANGE_ME — set GSI_TOKEN before using a changed cfg token)':'')+` · token ending ${mask(process.env.GSI_TOKEN||'CHANGE_ME')}`);if(surface==='host')void logCs2Report()});

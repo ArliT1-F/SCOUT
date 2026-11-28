@@ -721,6 +721,26 @@ input,select{background:var(--bg-soft);border:1px solid var(--line);border-radiu
 .cs2-connect-error{color:var(--bad,#ff8a9a)}
 .cs2-connect-notice{color:var(--ok,#8ce0b4)}
 @media(max-width:700px){.cs2-connect-folder{grid-template-columns:1fr}}
+.host-log{margin-top:14px;border:1px solid var(--line-soft);border-radius:8px;background:var(--bg-soft);overflow:hidden}
+.host-log-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;width:100%;padding:11px 14px;border:0;background:none;color:var(--text);font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.host-log-head:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.host-log-caret{width:12px;color:var(--text-dim)}
+.host-log-sub{color:var(--text-dim);font-size:11px}
+.host-log-badge{margin-left:auto;padding:2px 8px;border-radius:999px;background:#3a2414;color:var(--warn,#ffcf8a);font-size:10px;font-weight:700;letter-spacing:.04em}
+.host-log-body{display:grid;gap:8px;padding:0 14px 12px}
+.host-log-tools{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.host-log-filter{display:flex;gap:4px}
+.host-log-filter button,.host-log-copy{appearance:none;border:1px solid var(--line);background:var(--bg);color:var(--text-dim);border-radius:6px;padding:5px 10px;font:inherit;font-size:11px;cursor:pointer}
+.host-log-filter button[aria-pressed="true"]{color:var(--text);border-color:var(--accent)}
+.host-log-lines{max-height:300px;overflow:auto;padding:8px 10px;border-radius:6px;background:var(--bg);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:1.55}
+.host-log-line{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;padding:1px 0}
+.host-log-line time{color:var(--text-faint,#7e6c90);font-variant-numeric:tabular-nums}
+.host-log-line span{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text-dim)}
+.host-log-line.warn span{color:var(--warn,#ffcf8a)}
+.host-log-line.error span{color:var(--bad,#ff8a9a)}
+.host-log-empty{color:var(--text-dim)}
+.host-log-error{margin:0;font-size:11.5px;color:var(--bad,#ff8a9a)}
+.host-log-note{color:var(--text-faint,#7e6c90);font-size:10.5px}
 .toggle-field{display:flex;align-items:center;gap:10px;align-self:end;min-height:38px;padding:0 12px;border:1px solid var(--line-soft);border-radius:8px;background:var(--bg-soft);font-size:12px;cursor:pointer}
 .toggle-field input{accent-color:var(--accent);width:15px;height:15px}
 .sponsor-rows{display:grid;gap:10px;padding:0 22px 14px}
