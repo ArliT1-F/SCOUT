@@ -34,6 +34,7 @@ export function readInstalledEnv(name:string):string|undefined{
     SCOUT_PLATFORM_URL:'platform_url.txt',
     SCOUT_PLATFORM_FILE:'platform_file.txt',
     GSI_TOKEN:'gsi_token.txt',
+    SCOUT_CS2_CFG_DIR:'cs2_cfg_dir.txt',
   };
   const file=mapping[name];
   if(!file) return undefined;

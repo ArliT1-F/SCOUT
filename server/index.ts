@@ -19,7 +19,7 @@ import {AuditTrail} from './audit.js';
 import {GsiRecorder,MatchArchiveStore} from './recordings.js';
 import {createEventPack,eventPackSchema,restoreEventPack,detectImageMime} from './packs.js';
 import {fetchStartggEvent,parseEventSlug,StartggError} from './startgg.js';
-import {cs2Connection,DEFAULT_GSI_TOKEN} from './cs2.js';
+import {cs2Connection,Cs2FolderError,DEFAULT_GSI_TOKEN} from './cs2.js';
 import {StartggTokenStore} from './startgg-token.js';
 import {radarsSchema} from './radars.js';
 import {UPLOAD_DIRS,referencedUploads,isPrunable} from './uploads.js';
@@ -224,6 +224,7 @@ if(panel.remoteEnabled){
 // gsi_token.txt in the data directory is where Connect CS2 keeps a generated token; the desktop app and
 // the launcher pass it in as GSI_TOKEN, and a host started any other way reads it here.
 if(!process.env.GSI_TOKEN?.trim()){const saved=readInstalledEnv('GSI_TOKEN');if(saved)process.env.GSI_TOKEN=saved}
+if(!process.env.SCOUT_CS2_CFG_DIR?.trim()){const saved=readInstalledEnv('SCOUT_CS2_CFG_DIR');if(saved)process.env.SCOUT_CS2_CFG_DIR=saved}
 let tokenSource:TokenSource=process.env.GSI_TOKEN?'env':'default';
 const feed=new FeedMonitor(tokenSource,port);
 const cs2=cs2Connection({
@@ -1131,11 +1132,15 @@ app.post('/api/cs2/connect',async(req,res)=>{
  if(!sameOrigin(req)){res.sendStatus(403);return}
  if(!ownerOnly(res))return;
  try{
-  const result=await cs2.connect({newToken:req.body?.newToken===true});
+  const dir=typeof req.body?.dir==='string'?req.body.dir.slice(0,500):undefined;
+  const result=await cs2.connect({newToken:req.body?.newToken===true,dir});
   audit.record(accessPrincipal(res),req.body?.newToken===true?'cs2.token.regenerate':'cs2.connect',`${result.written.length} CS2 folder(s) written`);
   broadcast();
   res.json(result);
- }catch(error:any){res.status(500).json({error:`The CS2 connection file could not be written: ${error?.message||'unknown error'}.`})}
+ }catch(error:any){
+  if(error instanceof Cs2FolderError){res.status(400).json({error:error.message,code:'not-cs2'});return}
+  res.status(500).json({error:`The CS2 connection file could not be written: ${error?.message||'unknown error'}.`});
+ }
 });
 // start.gg import (server/startgg.ts). The host only fetches and reduces the event; the panel applies it
 // to its draft, so nothing changes on air until the operator saves. The token is one pasted into the form
