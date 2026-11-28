@@ -4,7 +4,7 @@ import {mkdtemp,mkdir,readdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {cs2Connection,CFG_FILE,CS2_DIR_FILE,Cs2FolderError,DEFAULT_GSI_TOKEN,findCs2CfgDirs,GSI_TOKEN_FILE,gsiCfg,libraryFoldersFromVdf,resolveCs2Dir} from '../server/cs2';
+import {cs2Connection,CFG_FILE,CS2_DIR_FILE,Cs2FolderError,DEFAULT_GSI_TOKEN,findCs2CfgDirs,GSI_TOKEN_FILE,gsiCfg,libraryFoldersFromVdf,reportCs2Folder,resolveCs2Dir} from '../server/cs2';
 
 // Connect CS2: finding CS2 the way the installer does, and writing its connection file with this
 // host's own token and port, so an operator never opens a folder.
@@ -100,5 +100,23 @@ test('connecting to a chosen folder remembers it and switches off stale files ai
    assert.ok((await readdir(cfg)).includes('gamestate_integration_scout_old.cfg.disabled'),'renamed, not deleted');
    assert.ok((await readdir(cfg)).includes('gamestate_integration_othertool.cfg'),'other tools are left alone');
   }finally{if(before===undefined)delete process.env.SCOUT_CS2_CFG_DIR;else process.env.SCOUT_CS2_CFG_DIR=before}
+ }finally{await rm(root,{recursive:true,force:true})}
+});
+
+test('the CS2 folder report lists every connection file, where it sends and whether it matches',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'scout-cs2-'));
+ try{
+  const token='0123456789abcdef0123456789abcdef';
+  await writeFile(path.join(root,CFG_FILE),gsiCfg(token,8080));
+  await writeFile(path.join(root,'gamestate_integration_old.cfg'),gsiCfg('ffffffffffffffffffffffffffff9999',8080));
+  await writeFile(path.join(root,'gamestate_integration_other.cfg'),'"x"\n{\n "uri" "http://127.0.0.1:3000/"\n "auth" { "token" "theirs-long-token" }\n}\n');
+  await writeFile(path.join(root,'autoexec.cfg'),'// not a GSI file');
+  const report=await reportCs2Folder(root,8080,token);
+  assert.deepEqual(report.map(f=>[f.name,f.aimedHere,f.matches,f.tokenEnd]),[
+   ['gamestate_integration_old.cfg',true,false,'9999'],
+   ['gamestate_integration_other.cfg',false,false,'oken'],
+   ['gamestate_integration_overlay.cfg',true,true,'cdef'],
+  ]);
+  assert.equal(JSON.stringify(report).includes(token),false,'never the whole token');
  }finally{await rm(root,{recursive:true,force:true})}
 });

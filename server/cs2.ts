@@ -111,8 +111,24 @@ export interface Cs2Status {
  port:number;
 }
 export class Cs2FolderError extends Error {}
+// What the Host log prints about each CS2 folder: every Game State Integration file in it, where it
+// sends, and the last four characters of its token. CS2 sends to every file it finds, so this is the
+// list that explains a token mismatch. Tokens are never returned whole.
+export interface Cs2FileReport {name:string;uri:string;tokenEnd:string;aimedHere:boolean;matches:boolean}
+export async function reportCs2Folder(dir:string,port:number,token:string):Promise<Cs2FileReport[]>{
+ let names:string[]=[];try{names=await readdir(dir)}catch{return []}
+ const out:Cs2FileReport[]=[];
+ for(const name of names.filter(entry=>/^gamestate_integration_.*\.cfg$/i.test(entry)).sort()){
+  let text='';try{text=await readFile(path.join(dir,name),'utf8')}catch{continue}
+  const uri=/"uri"\s+"([^"]+)"/i.exec(text)?.[1]||'(no uri)';
+  const theirs=/"token"\s+"([^"]*)"/i.exec(text)?.[1]??'';
+  const aimedHere=new RegExp(`^https?://(127\\.0\\.0\\.1|localhost):${port}/gsi/?$`,'i').test(uri);
+  out.push({name,uri,tokenEnd:theirs?(theirs.length>8?theirs.slice(-4):'(short)'):'(none)',aimedHere,matches:theirs===token});
+ }
+ return out;
+}
 export interface Cs2ConnectResult extends Cs2Status {written:string[];disabled:string[]}
-export interface Cs2Connection {status():Promise<Cs2Status>;connect(options?:{newToken?:boolean;dir?:string}):Promise<Cs2ConnectResult>}
+export interface Cs2Connection {status():Promise<Cs2Status>;connect(options?:{newToken?:boolean;dir?:string}):Promise<Cs2ConnectResult>;report():Promise<{dir:string;files:Cs2FileReport[]}[]>}
 
 // What an operator pastes when CS2 was not found: the cfg folder itself, the CS2 install folder, or
 // a Steam library folder. Returns the cfg folder, or null when none of those shapes exists.
@@ -163,6 +179,7 @@ export function cs2Connection(options:{port:number;dataDir?:string;token:()=>str
  };
  return {
   status:()=>describe(),
+  report:async()=>Promise.all((await search()).map(async dir=>({dir,files:await reportCs2Folder(dir,options.port,options.token())}))),
   async connect({newToken=false,dir}={}){
    // A folder the operator chose is checked, remembered for every later search, and used straight away.
    if(dir!==undefined){
