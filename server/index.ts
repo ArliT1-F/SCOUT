@@ -25,6 +25,7 @@ import {radarsSchema} from './radars.js';
 import {UPLOAD_DIRS,referencedUploads,isPrunable} from './uploads.js';
 import {controlsSchema,defaultControls,SCENE_IDS,type Controls} from './controls.js';
 import {ObsBridge} from './obs.js';
+import {VmixBridge,vmixConfigSchema,type VmixConfig} from './vmix.js';
 import {obsConfigSchema,defaultObsConfig,planObsToScout,type ObsConfig} from './obs-config.js';
 import {PanelAuth,PANEL_COOKIE,cookieValue,isLoopbackAddress,originTrusted,requestIsSecure,clearedCookie,panelUrls,hasCapability,type PanelSessionView,type PanelCapability,type Principal,type PanelRole} from './auth.js';
 import {appPath,resolveDistDir,readInstalledEnv} from './runtime.js';
@@ -497,7 +498,7 @@ server.on('upgrade',(req,socket,head)=>{
  }
  wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));
 });
-function snapshot(session?:PanelSessionView){const active=archives.active;return {state:store.state,lastSeen:store.lastSeen,revision:store.revision,serverTime:Date.now(),config,controls,layout,overlay,lease:lease.view(session?.principalId||undefined),recording:recorder.status,archive:active?{id:active.id,name:active.name,startedAt:active.startedAt,eventCount:active.events.length}:null,gsi:feed.snapshot(),events:events.snapshot(),highlights:highlights.recent(),sides:store.revision?sides.resolve(store.state,config):configSides(config),series:seriesState(store.state,config),radars,obs:{config:obsConfig,status:obs.status()},...(session?{session}:{}),platform:{settings:platform.settings,activeTournamentId:platform.data.activeTournamentId},shell:shell.view()}}
+function snapshot(session?:PanelSessionView){const active=archives.active;return {state:store.state,lastSeen:store.lastSeen,revision:store.revision,serverTime:Date.now(),config,controls,layout,overlay,lease:lease.view(session?.principalId||undefined),recording:recorder.status,archive:active?{id:active.id,name:active.name,startedAt:active.startedAt,eventCount:active.events.length}:null,gsi:feed.snapshot(),events:events.snapshot(),highlights:highlights.recent(),sides:store.revision?sides.resolve(store.state,config):configSides(config),series:seriesState(store.state,config),radars,obs:{config:obsConfig,status:obs.status()},vmix:{config:vmixConfig,status:vmix.status()},...(session?{session}:{}),platform:{settings:platform.settings,activeTournamentId:platform.data.activeTournamentId},shell:shell.view()}}
 function broadcast(){const data=JSON.stringify(snapshot()); for(const client of wss.clients) if(client.readyState===WebSocket.OPEN){if(client.bufferedAmount>1e6) client.terminate(); else client.send(data)}}
 // The first snapshot of a connection carries *that* connection's session view, so the panel knows
 // whether it is local, remote, authenticated and when its session expires without a second request.
@@ -1028,6 +1029,12 @@ const obs=new ObsBridge({
  onProgramScene:name=>{const next=planObsToScout(obsConfig,name,controls.scene);if(next) saveControls({...controls,scene:next}).catch(()=>{})},
 });
 if(surface==='host')obs.configure(obsConfig);
+// Optional vMix bridge (server/vmix.ts): the same idea over vMix's Web API. config/vmix.json is per
+// machine (gitignored); the Web Controller login comes from VMIX_USER / VMIX_PASSWORD, never the file.
+let vmixConfig:VmixConfig=vmixConfigSchema.parse({});
+try {vmixConfig=vmixConfigSchema.parse(JSON.parse(await readFile('config/vmix.json','utf8')))} catch (error:any) {if(error?.code!=='ENOENT') console.warn('[vmix] config/vmix.json unreadable — vMix stays off:',error.message)}
+const vmix=new VmixBridge({credentials:()=>({user:process.env.VMIX_USER,password:process.env.VMIX_PASSWORD}),changed:()=>broadcast()});
+if(surface==='host')vmix.configure(vmixConfig);
 app.post('/gsi',(req,res)=>{
  if(req.body?.auth?.token!==(process.env.GSI_TOKEN||'CHANGE_ME')){
   // ~20 Hz of rejects would flood the console, so the reason is logged at most once per 10 s.
@@ -1136,7 +1143,7 @@ app.post('/api/remote/action',async(req,res)=>{
  else if(action==='break.start')patch={scene:'break',breakEndsAt:Date.now()+(parsed.data.minutes||5)*60_000};
  else if(action==='break.stop')patch={scene:controls.scene==='break'?'live':controls.scene,breakEndsAt:null};
  else{res.status(400).json({error:'Unsupported action. Use scene:<id>, toggle:<control>, break.start, or break.stop.'});return}
- const before=controls.scene;await saveControls({...controls,...patch});audit.record(accessPrincipal(res),'remote.action',action);if(controls.scene!==before)void obs.onScoutScene(controls.scene);res.json({ok:true,controls,lease:lease.view(accessPrincipal(res).id)});
+ const before=controls.scene;await saveControls({...controls,...patch});audit.record(accessPrincipal(res),'remote.action',action);if(controls.scene!==before){void obs.onScoutScene(controls.scene);void vmix.onScoutScene(controls.scene)}res.json({ok:true,controls,lease:lease.view(accessPrincipal(res).id)});
 });
 // Connect CS2 (server/cs2.ts): find CS2's cfg folders and write the Game State Integration file with
 // this host's token and port, generating a private token first if the host still has the built-in one.
@@ -1335,7 +1342,7 @@ app.put('/api/controls',async(req,res)=>{
  const before=controls.scene;
  try {await saveControls(parsed.data);audit.record(accessPrincipal(res),'controls.update',`${before} → ${parsed.data.scene}`);res.json(controls)}catch{res.status(500).json({error:'Could not save controls'});return}
  // Fire and forget: OBS being slow or absent must never delay the operator's scene change.
- if(controls.scene!==before) void obs.onScoutScene(controls.scene);
+ if(controls.scene!==before){void obs.onScoutScene(controls.scene);void vmix.onScoutScene(controls.scene)}
 });
 // Radar calibration + custom images are operator data: the admin panel's Custom radars editor PUTs
 // here, the file is replaced atomically, and every output view re-renders with the new radar.
@@ -1409,6 +1416,34 @@ app.post('/api/obs/refresh-overlay',async(req,res)=>{
  if(!sameOrigin(req)){res.sendStatus(403);return}
  if(!permit(res,'control')||!requireControl(req,res))return;
  try {const refreshed=await obs.refreshOverlay();audit.record(accessPrincipal(res),'obs.overlay.refresh',refreshed.join(', '));res.json({refreshed})}catch(error:any){res.status(502).json({error:error.message})}
+});
+const vmixView=()=>({config:vmixConfig,status:vmix.status()});
+app.get('/api/vmix',(req,res)=>{if(!signedInRead(req,res))return;res.json(vmixView())});
+app.put('/api/vmix',async(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ if(!ownerOnly(res))return;
+ const parsed=vmixConfigSchema.safeParse(req.body);
+ if(!parsed.success){res.status(400).json({error:'Invalid vMix settings: '+parsed.error.issues.map(issue=>`${issue.path.join('.')||'settings'} ${issue.message}`).slice(0,4).join('; ')});return}
+ try {
+  await mkdir('config',{recursive:true});
+  await writeFile('config/vmix.json.tmp',JSON.stringify(parsed.data,null,2));
+  await rename('config/vmix.json.tmp','config/vmix.json');
+  vmixConfig=parsed.data;vmix.configure(vmixConfig);
+  audit.record(accessPrincipal(res),'vmix.settings.update',`${vmixConfig.enabled?'enabled':'disabled'} · ${Object.values(vmixConfig.sceneMap).filter(Boolean).length} scene mappings`);
+  broadcast();res.json(vmixView());
+ }catch{res.status(500).json({error:'Could not save the vMix settings'})}
+});
+app.post('/api/vmix/switch',async(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ if(!permit(res,'control')||!requireControl(req,res))return;
+ const input=typeof req.body?.input==='string'?req.body.input.trim().slice(0,200):'';
+ if(!input){res.status(400).json({error:'Choose a vMix input'});return}
+ try {const done=await vmix.switchTo(input);audit.record(accessPrincipal(res),'vmix.input.switch',done.title||done.number);res.json({ok:true,...vmixView()})}catch(error:any){res.status(502).json({error:error.message})}
+});
+app.post('/api/vmix/refresh-overlay',async(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ if(!permit(res,'control')||!requireControl(req,res))return;
+ try {const refreshed=await vmix.refreshOverlay();audit.record(accessPrincipal(res),'vmix.overlay.refresh',refreshed.join(', '));res.json({refreshed})}catch(error:any){res.status(502).json({error:error.message})}
 });
 if(process.env.NODE_ENV==='production'){
   const distDir=resolveDistDir();
