@@ -1522,3 +1522,38 @@ button.workspace:hover{border-color:var(--accent-deep);background:var(--bg-hover
 .observer-call.live .observer-call-slot{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .observer-call.advisory-defuse,.observer-call.advisory-plant{border-color:var(--warn)}
 .observer-call.advisory-defuse .observer-call-slot,.observer-call.advisory-plant .observer-call-slot{background:var(--warn);border-color:var(--warn)}
+/* Live insights (src/insights-view.tsx). Painted from the overlay theme like the rest of the HUD. */
+.win-prob{position:absolute;top:154px;left:50%;width:520px;margin-left:-260px;padding:8px 12px 10px;background:var(--theme-panel,rgba(18,14,24,.91));border:var(--theme-border-width,2px) solid var(--theme-border,var(--accent-deep));border-top:0;color:var(--text,#f2eef5)}
+.win-prob-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;letter-spacing:1px}
+.win-prob-head span{display:flex;align-items:center;gap:8px;text-transform:uppercase}
+.win-prob-head b{font-size:22px;color:var(--team,var(--accent));font-family:var(--display-font,inherit)}
+.win-prob-head small{font-size:10px;letter-spacing:2px;color:var(--text-faint,#8b7a9c)}
+.win-prob-bar{display:flex;height:8px;margin-top:6px;background:var(--theme-panel-alt,#171021);overflow:hidden}
+.win-prob-bar i{display:block;height:100%;background:var(--team,var(--accent));transition:width .9s cubic-bezier(.2,.7,.2,1)}
+.win-prob-bar i+i{opacity:.85}
+.win-prob.decided .win-prob-bar i{transition-duration:.3s}
+.round-history{position:absolute;top:154px;right:28px;display:flex;gap:10px;padding:7px 9px;background:var(--theme-panel,rgba(18,14,24,.91));border:var(--theme-border-width,2px) solid var(--theme-border,var(--accent-deep));border-top:0}
+.round-history-half{display:flex;gap:3px}
+.round-history-half+.round-history-half{padding-left:10px;border-left:1px solid var(--line,#2b2233)}
+.round-history i{width:18px;height:22px;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:800;background:var(--theme-panel-alt,#171021);color:var(--text-faint,#8b7a9c)}
+.round-history i.won-ct{background:var(--side-ct,#5fa8ff);color:#000}
+.round-history i.won-t{background:var(--side-t,#f0b54a);color:#000}
+.round-history i.current{outline:1px solid var(--text,#f2eef5)}
+.round-history i.future{opacity:.45}
+.callout{position:absolute;top:300px;left:50%;transform:translateX(-50%);min-width:420px;text-align:center;padding:14px 30px 16px;background:var(--theme-panel,rgba(18,14,24,.94));border-bottom:4px solid var(--team,var(--accent));color:var(--text,#f2eef5);animation:callout-in .5s cubic-bezier(.2,.8,.2,1) both}
+.callout b{display:block;font:800 40px/1 var(--display-font,inherit);letter-spacing:3px;text-transform:uppercase;color:var(--team,var(--accent))}
+.callout span{display:block;font-size:22px;font-weight:700;margin-top:6px;letter-spacing:1px}
+.callout small{display:block;font-size:12px;letter-spacing:2px;color:var(--text-faint,#8b7a9c);margin-top:4px;text-transform:uppercase}
+.callout-ace b{font-size:56px;letter-spacing:8px}
+.hud[data-motion=off] .callout{animation:none}
+@keyframes callout-in{from{opacity:0;transform:translate(-50%,-14px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+.hud-banner.eco-banner{bottom:150px;flex-direction:column;gap:6px;padding:12px 20px;letter-spacing:1px}
+.eco-forecast{display:flex;align-items:stretch;gap:18px}
+.eco-side{display:grid;grid-template-columns:auto auto auto;align-items:center;gap:4px 12px;min-width:300px}
+.eco-side b{color:var(--team,var(--accent));font-size:18px;text-transform:uppercase}
+.eco-side small{grid-column:1/-1;font-size:11px;letter-spacing:1px;color:var(--text-faint,#8b7a9c)}
+.eco-buy{font-size:13px;font-weight:800;padding:2px 8px;text-transform:uppercase;letter-spacing:1px;background:var(--theme-panel-alt,#171021)}
+.eco-full{color:var(--ok,#a6d8ab)}.eco-force{color:var(--warn,#e0c487)}.eco-eco{color:var(--bad,#e88b96)}.eco-pistol{color:var(--text,#f2eef5)}
+.eco-money{font-size:16px;font-weight:700}
+.eco-vs{align-self:center;font-style:normal;font-size:10px;letter-spacing:3px;color:var(--text-faint,#8b7a9c)}
+.eco-utility{display:flex;align-items:center;justify-content:center;gap:12px}

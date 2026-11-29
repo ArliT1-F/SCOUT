@@ -39,6 +39,7 @@ import {createAccountService} from './account-service.js';
 import {supabaseConfiguration} from './supabase-store.js';
 import {forwardAsyncErrors} from './async-routes.js';
 import {Logbook,mask} from './logbook.js';
+import {HighlightTracker} from './insights.js';
 import {ShellControl,ShellSettingsError,SHELL_COMMANDS,type ShellCommand} from './shell.js';
 // The host log the app's Host log panel shows (server/logbook.ts). Captured before anything else runs,
 // so start-up lines are in it too; every secret the host knows is masked before a line is kept.
@@ -90,6 +91,8 @@ if(surface==='site'){
 }
 
 const server=createServer(app), store=new MatchStore(), events=new EventTracker(), sides=new SideTracker();
+// Multi-kills and clutches (server/insights.ts), tracked here so every output shows the same callout.
+const highlights=new HighlightTracker();
 const port=Number(process.env.PORT)||8080;
 // ---- Operator access from another machine (server/auth.ts). Reads stay open on purpose: the OBS
 // browser source of a second machine has to load /obs and its WebSocket feed with no credentials, and
@@ -494,7 +497,7 @@ server.on('upgrade',(req,socket,head)=>{
  }
  wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));
 });
-function snapshot(session?:PanelSessionView){const active=archives.active;return {state:store.state,lastSeen:store.lastSeen,revision:store.revision,serverTime:Date.now(),config,controls,layout,overlay,lease:lease.view(session?.principalId||undefined),recording:recorder.status,archive:active?{id:active.id,name:active.name,startedAt:active.startedAt,eventCount:active.events.length}:null,gsi:feed.snapshot(),events:events.snapshot(),sides:store.revision?sides.resolve(store.state,config):configSides(config),series:seriesState(store.state,config),radars,obs:{config:obsConfig,status:obs.status()},...(session?{session}:{}),platform:{settings:platform.settings,activeTournamentId:platform.data.activeTournamentId},shell:shell.view()}}
+function snapshot(session?:PanelSessionView){const active=archives.active;return {state:store.state,lastSeen:store.lastSeen,revision:store.revision,serverTime:Date.now(),config,controls,layout,overlay,lease:lease.view(session?.principalId||undefined),recording:recorder.status,archive:active?{id:active.id,name:active.name,startedAt:active.startedAt,eventCount:active.events.length}:null,gsi:feed.snapshot(),events:events.snapshot(),highlights:highlights.recent(),sides:store.revision?sides.resolve(store.state,config):configSides(config),series:seriesState(store.state,config),radars,obs:{config:obsConfig,status:obs.status()},...(session?{session}:{}),platform:{settings:platform.settings,activeTournamentId:platform.data.activeTournamentId},shell:shell.view()}}
 function broadcast(){const data=JSON.stringify(snapshot()); for(const client of wss.clients) if(client.readyState===WebSocket.OPEN){if(client.bufferedAmount>1e6) client.terminate(); else client.send(data)}}
 // The first snapshot of a connection carries *that* connection's session view, so the panel knows
 // whether it is local, remote, authenticated and when its session expires without a second request.
@@ -1058,7 +1061,7 @@ app.post('/gsi',(req,res)=>{
  const ingested=store.ingest(payload);
  // Recovered subtrees are normal (CS2 empties fields between rounds), so they are counted and logged
  // at most once per 10 s instead of once per packet.
- if(ingested){const derived=events.observe(store.state,Date.now(),ingested.reset);
+ if(ingested){if(ingested.reset) highlights.reset();highlights.observe(store.state,Date.now());const derived=events.observe(store.state,Date.now(),ingested.reset);
   const activeTournament=platform.active();
   const metrics:MetricEvent[]=[...derived.kills.flatMap(kill=>kill.headshot?[{kind:'kill' as const,map:kill.map,detail:`${kill.killerName||'unknown'} > ${kill.victimName}`},{kind:'headshot' as const,map:kill.map}]:[{kind:'kill' as const,map:kill.map,detail:`${kill.killerName||'unknown'} > ${kill.victimName}`}]),...(derived.ended?[{kind:'round' as const,map:derived.ended.map,detail:`${derived.ended.winner||'—'} ${derived.ended.ctScore}:${derived.ended.tScore}`}]:[])];
   const grenadeIds=new Set(Object.keys(store.state.grenades||{}));
