@@ -31,9 +31,22 @@ export interface ShellSettings {
  hotkeysEnabled:boolean;
  /** Closing the window hides SCOUT to the system tray (true) or quits it (false). */
  closeToTray:boolean;
+ /** The observer radar in a window of its own (the /radar page), and whether it stays on top. */
+ radarWindow:boolean;
+ radarOnTop:boolean;
+ /** Where the radar window was last left, in screen pixels: it opens there again. */
+ radarRect:RadarRect|null;
+ /** Shortcuts for the radar window and its autozoom; empty by default (nothing is grabbed unasked). */
+ radarHotkey:string;
+ autozoomHotkey:string;
 }
-export const DEFAULT_SHELL_SETTINGS:ShellSettings={overlay:true,overlayHotkey:'F8',appHotkey:'F9',quitHotkey:'Ctrl+Shift+F8',hotkeysEnabled:true,closeToTray:true};
-export type HotkeyName='overlay'|'app'|'quit';
+export interface RadarRect {x:number;y:number;width:number;height:number}
+export const DEFAULT_SHELL_SETTINGS:ShellSettings={overlay:true,overlayHotkey:'F8',appHotkey:'F9',quitHotkey:'Ctrl+Shift+F8',hotkeysEnabled:true,closeToTray:true,radarWindow:false,radarOnTop:true,radarRect:null,radarHotkey:'',autozoomHotkey:''};
+export const HOTKEY_FIELDS=['overlayHotkey','appHotkey','quitHotkey','radarHotkey','autozoomHotkey'] as const;
+/** One-shot actions a shortcut asks of the host (rather than of the shell itself). */
+export const SHELL_ACTIONS=['toggle-autozoom'] as const;
+export type ShellAction=typeof SHELL_ACTIONS[number];
+export type HotkeyName='overlay'|'app'|'quit'|'radar'|'autozoom';
 export interface HotkeyReport {key:string;ok:boolean;error?:string}
 export interface ShellReport {
  version:string;
@@ -43,6 +56,7 @@ export interface ShellReport {
  hotkeys:Partial<Record<HotkeyName,HotkeyReport>>;
  appVisible:boolean;
  licenceBlocked:boolean;
+ radarVisible:boolean;
 }
 export interface ShellView {
  settings:ShellSettings;
@@ -102,17 +116,29 @@ const settingsPatchSchema=z.object({
  quitHotkey:z.string().max(60).optional(),
  hotkeysEnabled:z.boolean().optional(),
  closeToTray:z.boolean().optional(),
+ radarWindow:z.boolean().optional(),
+ radarOnTop:z.boolean().optional(),
+ radarHotkey:z.string().max(60).optional(),
+ autozoomHotkey:z.string().max(60).optional(),
 }).strict();
+const rectSchema=z.object({x:z.number().int().min(-32768).max(32767),y:z.number().int().min(-32768).max(32767),width:z.number().int().min(120).max(16384),height:z.number().int().min(120).max(16384)});
 const hotkeyReportSchema=z.object({key:z.string().max(60),ok:z.boolean(),error:z.string().max(300).optional()});
 const heartbeatSchema=z.object({
  version:z.string().max(40).catch('unknown'),
  overlayVisible:z.boolean().catch(false),
  game:z.enum(['foreground','background','minimized','none','always']).catch('none'),
- hotkeys:z.object({overlay:hotkeyReportSchema.optional(),app:hotkeyReportSchema.optional(),quit:hotkeyReportSchema.optional()}).catch({}),
+ hotkeys:z.object({overlay:hotkeyReportSchema.optional(),app:hotkeyReportSchema.optional(),quit:hotkeyReportSchema.optional(),radar:hotkeyReportSchema.optional(),autozoom:hotkeyReportSchema.optional()}).catch({}),
+ radarVisible:z.boolean().catch(false),
  appVisible:z.boolean().catch(true),
  licenceBlocked:z.boolean().catch(false),
  /** A hotkey press since the last check-in: the overlay switch the operator asked for at the keyboard. */
  overlaySet:z.boolean().optional(),
+ /** The same for the radar window: a shortcut press, or the window closed with its own ✕. */
+ radarWindowSet:z.boolean().optional(),
+ /** The radar window moved or was resized. */
+ radarRect:rectSchema.optional().catch(undefined),
+ /** Shortcut presses that ask the host for something (toggle the radar's autozoom). */
+ actions:z.array(z.enum(SHELL_ACTIONS)).max(10).optional().catch(undefined),
 });
 
 export class ShellSettingsError extends Error {}
@@ -132,6 +158,11 @@ function sanitize(value:unknown):ShellSettings {
   quitHotkey:hotkey('quitHotkey'),
   hotkeysEnabled:typeof input.hotkeysEnabled==='boolean'?input.hotkeysEnabled:DEFAULT_SHELL_SETTINGS.hotkeysEnabled,
   closeToTray:typeof input.closeToTray==='boolean'?input.closeToTray:DEFAULT_SHELL_SETTINGS.closeToTray,
+  radarWindow:typeof input.radarWindow==='boolean'?input.radarWindow:DEFAULT_SHELL_SETTINGS.radarWindow,
+  radarOnTop:typeof input.radarOnTop==='boolean'?input.radarOnTop:DEFAULT_SHELL_SETTINGS.radarOnTop,
+  radarRect:rectSchema.safeParse(input.radarRect).success?rectSchema.parse(input.radarRect):null,
+  radarHotkey:hotkey('radarHotkey'),
+  autozoomHotkey:hotkey('autozoomHotkey'),
  };
 }
 
@@ -168,14 +199,16 @@ export class ShellControl {
   if(parsed.data.overlay!==undefined) next.overlay=parsed.data.overlay;
   if(parsed.data.hotkeysEnabled!==undefined) next.hotkeysEnabled=parsed.data.hotkeysEnabled;
   if(parsed.data.closeToTray!==undefined) next.closeToTray=parsed.data.closeToTray;
-  for(const field of ['overlayHotkey','appHotkey','quitHotkey'] as const){
+  if(parsed.data.radarWindow!==undefined) next.radarWindow=parsed.data.radarWindow;
+  if(parsed.data.radarOnTop!==undefined) next.radarOnTop=parsed.data.radarOnTop;
+  for(const field of HOTKEY_FIELDS){
    const value=parsed.data[field];
    if(value===undefined) continue;
    const normalized=normalizeHotkey(value);
    if(!normalized.ok) throw new ShellSettingsError(normalized.error);
    next[field]=normalized.value;
   }
-  const used=[next.overlayHotkey,next.appHotkey,next.quitHotkey].filter(Boolean).map(key=>key.toLowerCase());
+  const used=HOTKEY_FIELDS.map(field=>next[field]).filter(Boolean).map(key=>key.toLowerCase());
   if(new Set(used).size!==used.length) throw new ShellSettingsError('Each shortcut can do only one thing. Pick a different key for one of them.');
   this.settings=next;
   this.revision++;
@@ -190,7 +223,7 @@ export class ShellControl {
   * The shell's check-in. Returns the reply body and whether anything the app shows has changed
   * (the caller then pushes a snapshot to the panels instead of waiting for the next tick).
   */
- async heartbeat(body:unknown):Promise<{reply:string;changed:boolean}> {
+ async heartbeat(body:unknown):Promise<{reply:string;changed:boolean;actions:ShellAction[]}> {
   const parsed=heartbeatSchema.safeParse(body??{});
   const data=parsed.success?parsed.data:heartbeatSchema.parse({});
   const wasConnected=this.connected();
@@ -201,12 +234,23 @@ export class ShellControl {
    changed=true;
    await this.save().catch(error=>console.warn(`[shell] could not save the overlay switch: ${error?.message}`));
   }
-  const {overlaySet:_ignored,...report}=data;
+  if(data.radarWindowSet!==undefined&&data.radarWindowSet!==this.settings.radarWindow){
+   this.settings={...this.settings,radarWindow:data.radarWindowSet};
+   this.revision++;
+   changed=true;
+   await this.save().catch(error=>console.warn(`[shell] could not save the radar window switch: ${error?.message}`));
+  }
+  // Where the operator left the radar window. Not a revision: the shell already has it there.
+  if(data.radarRect&&JSON.stringify(data.radarRect)!==JSON.stringify(this.settings.radarRect)){
+   this.settings={...this.settings,radarRect:data.radarRect};
+   await this.save().catch(error=>console.warn(`[shell] could not save the radar window position: ${error?.message}`));
+  }
+  const {overlaySet:_ignored,radarWindowSet:_radar,radarRect:_rect,actions,...report}=data;
   if(JSON.stringify(report)!==JSON.stringify(this.report)) changed=true;
   this.report=report;
   this.lastSeenAt=this.now();
   const commands=this.commands.splice(0);
-  return {reply:shellReply(this.settings,this.revision,commands),changed};
+  return {reply:shellReply(this.settings,this.revision,commands),changed,actions:actions||[]};
  }
 }
 
@@ -223,6 +267,11 @@ export function shellReply(settings:ShellSettings,revision:number,commands:Shell
   `app_hotkey=${key(settings.appHotkey)}`,
   `quit_hotkey=${key(settings.quitHotkey)}`,
   `close_to_tray=${settings.closeToTray?1:0}`,
+  `radar_window=${settings.radarWindow?1:0}`,
+  `radar_on_top=${settings.radarOnTop?1:0}`,
+  `radar_hotkey=${key(settings.radarHotkey)}`,
+  `autozoom_hotkey=${key(settings.autozoomHotkey)}`,
+  ...(settings.radarRect?[`radar_rect=${settings.radarRect.x},${settings.radarRect.y},${settings.radarRect.width},${settings.radarRect.height}`]:[]),
   ...commands.map(command=>`command=${command}`),
  ].join('\n')+'\n';
 }

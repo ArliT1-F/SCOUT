@@ -1192,7 +1192,18 @@ app.post('/api/shell/command',(req,res)=>{
 app.post('/api/shell/heartbeat',async(req,res)=>{
  if(!isLoopbackAddress(req.socket.remoteAddress)||req.get('origin')){res.status(403).json({error:'Only the SCOUT desktop app on this machine checks in here.',code:'not-the-shell'});return}
  const wasConnected=shell.connected();
- const {reply,changed}=await shell.heartbeat(req.body);
+ const {reply,changed,actions}=await shell.heartbeat(req.body);
+ // A radar shortcut pressed in the desktop app: autozoom is a radar setting every output shares.
+ if(actions.includes('toggle-autozoom')){
+  try{
+   const next=radarsSchema.parse({...radars,display:{...(radars?.display||{}),autozoom:!radars?.display?.autozoom}});
+   await writeFile('config/radars.json.tmp',JSON.stringify(next,null,2));
+   await rename('config/radars.json.tmp','config/radars.json');
+   radars=next;
+   console.log(`[shell] radar autozoom ${next.display.autozoom?'on':'off'} (shortcut)`);
+   broadcast();
+  }catch(error:any){console.warn(`[shell] could not toggle the radar autozoom: ${error?.message}`)}
+ }
  if(!wasConnected) console.log(`[shell] the SCOUT desktop app connected (version ${shell.view().report?.version||'unknown'})`);
  if(changed) broadcast();
  res.type('text/plain').send(reply);

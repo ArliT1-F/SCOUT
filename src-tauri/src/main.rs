@@ -56,6 +56,8 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 const OVERLAY_LABEL: &str = "overlay";
 /// The one app window. The label is kept from the launcher it grew out of, so capabilities keep matching.
 const APP_LABEL: &str = "launcher";
+/// The observer radar in a window of its own (the host's /radar page), opened from the app or a shortcut.
+const RADAR_LABEL: &str = "radar";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The host this app started, if it started one, so leaving SCOUT can put the machine back the way it found it — a
 /// host the app did not start is never touched. A static (not thread-local) so that every way out — the tray, the
@@ -91,6 +93,15 @@ struct Shared {
     close_to_tray: AtomicBool,
     /// The tray menu's "Overlay over CS2" tick, kept in step with the switch however it changes.
     tray_overlay: Mutex<Option<CheckMenuItem<Wry>>>,
+    /// The radar window's switch (the app, its shortcut, the tray, or its own ✕), and its tray tick.
+    radar: Mutex<OverlaySwitch>,
+    tray_radar: Mutex<Option<CheckMenuItem<Wry>>>,
+    /// Where the radar window is now, and where the host last heard it was.
+    radar_rect: Mutex<Option<Rect>>,
+    radar_rect_reported: Mutex<Option<Rect>>,
+    radar_on_top: AtomicBool,
+    /// Shortcut presses for the host (toggle-autozoom), sent with the next check-in.
+    actions: Mutex<Vec<&'static str>>,
 }
 
 #[derive(Default)]
@@ -122,6 +133,21 @@ impl Shared {
         self.overlay_changed();
         self.wake_heartbeat();
     }
+    /// The radar window from its shortcut or the tray: flip it here, and let the check-in open or close it.
+    fn toggle_radar(&self, how: &str) {
+        let now_open = self.radar.lock().map(|mut switch| switch.toggle()).unwrap_or(false);
+        log(&format!("radar window {} ({how})", if now_open { "on" } else { "off" }));
+        self.radar_changed();
+        self.wake_heartbeat();
+    }
+    fn radar_changed(&self) {
+        let open = self.radar.lock().map(|switch| switch.enabled()).unwrap_or(false);
+        if let Ok(item) = self.tray_radar.lock() {
+            if let Some(item) = item.as_ref() {
+                let _ = item.set_checked(open);
+            }
+        }
+    }
     /// Whatever changed the switch: redraw now, and keep the tray's tick honest.
     fn overlay_changed(&self) {
         self.wake_poller();
@@ -138,6 +164,10 @@ impl Shared {
 /// quits), or quits outright when the app's Desktop setting says so. Never what it was: the window gone, the hidden
 /// overlay window keeping the process — and the host — alive with no way back short of Task Manager.
 fn on_app_window_event(window: &tauri::Window, event: &WindowEvent) {
+    if window.label() == RADAR_LABEL {
+        on_radar_window_event(window, event);
+        return;
+    }
     if window.label() != APP_LABEL {
         return;
     }
@@ -158,6 +188,76 @@ fn on_app_window_event(window: &tauri::Window, event: &WindowEvent) {
     }
 }
 
+/// The radar window closed with its own ✕ is the radar switched off (the app shows it), and wherever the operator
+/// moves or resizes it is where it opens next time.
+fn on_radar_window_event(window: &tauri::Window, event: &WindowEvent) {
+    let Some(shared) = window.app_handle().try_state::<Arc<Shared>>() else { return };
+    match event {
+        WindowEvent::CloseRequested { .. } => {
+            if shared.radar.lock().map(|mut switch| switch.set(false)).unwrap_or(false) {
+                log("radar window closed");
+                shared.radar_changed();
+                shared.wake_heartbeat();
+            }
+        }
+        WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+            if window.is_minimized().unwrap_or(false) {
+                return;
+            }
+            if let (Ok(position), Ok(size)) = (window.outer_position(), window.inner_size()) {
+                if let Ok(mut rect) = shared.radar_rect.lock() {
+                    *rect = Some(Rect::new(position.x, position.y, size.width, size.height));
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Open or close the radar window to match its switch, keep it on top (or not), and put a new one where the last
+/// one was left.
+fn sync_radar_window(app: &AppHandle, shared: &Arc<Shared>, config: &ShellConfig, on_top: bool, place: Option<Rect>) {
+    let wanted = shared.radar.lock().map(|switch| switch.enabled()).unwrap_or(false);
+    let existing = app.get_webview_window(RADAR_LABEL);
+    match (wanted, existing) {
+        (false, Some(window)) => {
+            let _ = window.close();
+        }
+        (true, Some(window)) => {
+            if shared.radar_on_top.swap(on_top, Ordering::SeqCst) != on_top {
+                let _ = window.set_always_on_top(on_top);
+            }
+        }
+        (true, None) => {
+            let Ok(mut url) = tauri::Url::parse(&config.panel_url) else { return };
+            url.set_path("/radar");
+            url.set_query(None);
+            let built = WebviewWindowBuilder::new(app, RADAR_LABEL, WebviewUrl::External(url))
+                .title("SCOUT radar")
+                .inner_size(520.0, 520.0)
+                .min_inner_size(160.0, 160.0)
+                .resizable(true)
+                .always_on_top(on_top)
+                .focused(false)
+                .visible(false)
+                .build();
+            match built {
+                Ok(window) => {
+                    shared.radar_on_top.store(on_top, Ordering::SeqCst);
+                    if let Some(rect) = place {
+                        let _ = window.set_size(PhysicalSize::new(rect.width, rect.height));
+                        let _ = window.set_position(PhysicalPosition::new(rect.x, rect.y));
+                    }
+                    let _ = window.show();
+                    log("radar window open");
+                }
+                Err(error) => log(&format!("could not open the radar window: {error}")),
+            }
+        }
+        (false, None) => {}
+    }
+}
+
 /// Leave SCOUT: stop the host this app started, end the event loop, and make sure the process really goes.
 fn quit(app: &AppHandle, why: &str) {
     log(&format!("quitting SCOUT ({why})"));
@@ -175,11 +275,16 @@ fn quit(app: &AppHandle, why: &str) {
 fn build_tray(app: &AppHandle, shared: &Arc<Shared>) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open SCOUT", true, None::<&str>)?;
     let overlay = CheckMenuItem::with_id(app, "overlay", "Overlay over CS2", true, shared.overlay_enabled(), None::<&str>)?;
+    let radar_open = shared.radar.lock().map(|switch| switch.enabled()).unwrap_or(false);
+    let radar = CheckMenuItem::with_id(app, "radar", "Radar window", true, radar_open, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit SCOUT", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &overlay, &separator, &quit_item])?;
+    let menu = Menu::with_items(app, &[&open, &overlay, &radar, &separator, &quit_item])?;
     if let Ok(mut slot) = shared.tray_overlay.lock() {
         *slot = Some(overlay);
+    }
+    if let Ok(mut slot) = shared.tray_radar.lock() {
+        *slot = Some(radar);
     }
     let menu_shared = Arc::clone(shared);
     let mut tray = TrayIconBuilder::with_id(TRAY_ID)
@@ -189,6 +294,7 @@ fn build_tray(app: &AppHandle, shared: &Arc<Shared>) -> tauri::Result<()> {
         .on_menu_event(move |app, event| match event.id().as_ref() {
             "open" => show_app_window(app),
             "overlay" => menu_shared.toggle_overlay("tray"),
+            "radar" => menu_shared.toggle_radar("tray"),
             "quit" => quit(app, "tray"),
             _ => {}
         })
@@ -270,6 +376,12 @@ fn main() {
                 hotkeys: Mutex::new(HotkeyTable::default()),
                 close_to_tray: AtomicBool::new(true),
                 tray_overlay: Mutex::new(None),
+                radar: Mutex::new(OverlaySwitch::new(false)),
+                tray_radar: Mutex::new(None),
+                radar_rect: Mutex::new(None),
+                radar_rect_reported: Mutex::new(None),
+                radar_on_top: AtomicBool::new(true),
+                actions: Mutex::new(Vec::new()),
             });
             app.manage(Arc::clone(&shared));
             // The app window: the splash first, the host's app once it answers (see the poller).
@@ -444,6 +556,14 @@ fn sync_hotkeys(app: &AppHandle, shared: &Arc<Shared>, wanted: &[(Hotkey, String
                 Hotkey::Overlay => shared_for_handler.toggle_overlay("hotkey"),
                 Hotkey::App => toggle_app_window(app),
                 Hotkey::Quit => quit(app, "hotkey"),
+                Hotkey::Radar => shared_for_handler.toggle_radar("hotkey"),
+                Hotkey::Autozoom => {
+                    log("radar autozoom toggled (hotkey)");
+                    if let Ok(mut actions) = shared_for_handler.actions.lock() {
+                        actions.push("toggle-autozoom");
+                    }
+                    shared_for_handler.wake_heartbeat();
+                }
             }
         });
         let state = match result {
@@ -478,11 +598,18 @@ fn heartbeat_loop(app: AppHandle, shared: Arc<Shared>, config: ShellConfig, over
     loop {
         beats = beats.wrapping_add(1);
         let (sent_presses, overlay_set) = shared.overlay.lock().map(|switch| switch.outgoing()).unwrap_or((0, None));
+        let (sent_radar, radar_window_set) = shared.radar.lock().map(|switch| switch.outgoing()).unwrap_or((0, None));
+        let radar_rect = {
+            let now = shared.radar_rect.lock().ok().and_then(|rect| *rect);
+            let told = shared.radar_rect_reported.lock().ok().and_then(|rect| *rect);
+            if now != told { now } else { None }
+        };
+        let actions: Vec<&'static str> = shared.actions.lock().map(|mut actions| actions.drain(..).collect()).unwrap_or_default();
         let hotkeys = shared
             .hotkeys
             .lock()
             .map(|table| {
-                [Hotkey::Overlay, Hotkey::App, Hotkey::Quit]
+                [Hotkey::Overlay, Hotkey::App, Hotkey::Quit, Hotkey::Radar, Hotkey::Autozoom]
                     .into_iter()
                     .filter_map(|which| table.state.get(&which).map(|state| (which, state.clone())))
                     .collect::<Vec<_>>()
@@ -496,6 +623,10 @@ fn heartbeat_loop(app: AppHandle, shared: Arc<Shared>, config: ShellConfig, over
             licence_blocked: shared.licence_blocked.load(Ordering::SeqCst),
             hotkeys,
             overlay_set,
+            radar_visible: app.get_webview_window(RADAR_LABEL).and_then(|window| window.is_visible().ok()).unwrap_or(false),
+            radar_window_set,
+            radar_rect,
+            actions: actions.clone(),
         };
         let reply = http_post_json(&host, port, "/api/shell/heartbeat", &report.to_json()).and_then(|body| Reply::parse(&body));
         match reply {
@@ -504,6 +635,15 @@ fn heartbeat_loop(app: AppHandle, shared: Arc<Shared>, config: ShellConfig, over
                     connected = true;
                     log("connected to the SCOUT host: the overlay and hotkeys follow the app's Desktop settings");
                 }
+                if radar_rect.is_some() {
+                    if let Ok(mut told) = shared.radar_rect_reported.lock() {
+                        *told = radar_rect;
+                    }
+                }
+                if shared.radar.lock().map(|mut switch| switch.apply_value(sent_radar, reply.revision, reply.radar_window)).unwrap_or(false) {
+                    shared.radar_changed();
+                }
+                sync_radar_window(&app, &shared, &config, reply.radar_on_top, reply.radar_rect);
                 let changed = shared.overlay.lock().map(|mut switch| switch.apply(sent_presses, &reply)).unwrap_or(false);
                 if changed {
                     log(if shared.overlay_enabled() { "overlay on (from the app)" } else { "overlay off (from the app)" });
@@ -527,6 +667,12 @@ fn heartbeat_loop(app: AppHandle, shared: Arc<Shared>, config: ShellConfig, over
                 }
             }
             None => {
+                // Not delivered: the presses go with the next check-in instead.
+                if !actions.is_empty() {
+                    if let Ok(mut pending) = shared.actions.lock() {
+                        pending.extend(actions);
+                    }
+                }
                 if connected {
                     connected = false;
                     log("lost the SCOUT host: the overlay keeps its last switch and the hotkeys keep working");

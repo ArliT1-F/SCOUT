@@ -12,7 +12,8 @@ import {phaseView} from './phases';
 import {formatClock,interpolatedClock} from './clock';
 import {weaponInfo,weaponLabel,activeWeapon,utilityOf,teamUtility,type Utility} from './weapons';
 import {WeaponIcon,UtilityIcon} from './icons';
-import {calibrationFor,radarPoints,type RadarConfig,type GrenadeKind} from './radar';
+import type {RadarConfig} from './radar';
+import {RadarPanel} from './radar-view';
 import {buildRoster,identify,shownName,cardOf} from '../server/players';
 import {assetUrl} from './assets';
 import {SceneStage} from './stage';
@@ -31,25 +32,7 @@ export function Mark({other=false,logo,color}:{other?:boolean;logo?:string;color
 }
 function UtilityRow({utility,compact=false}:{utility:Utility;compact?:boolean}){const items:(['he'|'flash'|'smoke'|'fire'|'decoy'|'taser',number])[]=[['he',utility.he],['flash',utility.flash],['smoke',utility.smoke],['fire',utility.fire],['decoy',utility.decoy],['taser',utility.taser]];return <span className={'utility'+(compact?' compact':'')}>{utility.defusekit&&<i title="Defuse kit"><UtilityIcon kind="defusekit"/></i>}{items.filter(([,count])=>count>0).map(([kind,count])=><i key={kind} title={kind.toUpperCase()}><UtilityIcon kind={kind}/>{count>1&&<b>{count}</b>}</i>)}</span>}
 function Strip({p,name,observed}:{p:PlayerState;name:string;observed:boolean}){const health=p.state?.health||0;const weapon=activeWeapon(p);return <div className={'player '+(!health?'dead ':'')+(observed?'observed':'')}><div className="player-line"><span className="slot">{p.observer_slot??'–'}</span><b>{name}</b><span className="hp">{health?health:'×'}</span></div><div className="player-meta"><span>${(p.state?.money||0).toLocaleString()}</span><Shield size={10}/><span>{p.match_stats?.kills||0} / {p.match_stats?.deaths||0}</span>{health>0&&<span className="player-weapon" title={weapon?.name}><WeaponIcon name={weapon?.name} kind={weapon?.kind}/>{weapon?.label||'—'}</span>}<UtilityRow utility={utilityOf(p)}/></div><div className="health" style={{width:health+'%',background:health>50?'var(--team)':health>25?'#e6c567':'#eb6b6b'}}/></div>}
-// Radar: live GSI positions projected through the operator's calibration. The image is optional —
-// without it the grid still shows where everyone is, which is what calibration debugging needs.
-// Thrown utility renders as per-type markers from the same projection (see src/radar.ts).
-const NADE_LABEL:Record<GrenadeKind,string>={smoke:'Smoke grenade',flash:'Flashbang',he:'HE grenade',fire:'Molotov / incendiary',decoy:'Decoy grenade',unknown:'Grenade'};
-function Radar({state,sides,radars,pos,nameOf}:{state:MatchState;sides:ResolvedSides;radars?:RadarConfig;pos?:React.CSSProperties;nameOf?:(player:{steamid?:string;name?:string},side?:string)=>string}){
- const cal=calibrationFor(radars,state.map?.name);
- const [imageOk,setImageOk]=useState(true);
- if(!cal) return null;
- const {dots,bomb,grenades}=radarPoints(state,cal,{colors:{CT:sides.CT.color,T:sides.T.color}});
-  return <div className={'radar'+(imageOk&&cal.image?' with-image':'')} style={pos}>
-  {imageOk&&cal.image?<img src={'/'+cal.image.replace(/^\//,'')} alt="" onError={()=>setImageOk(false)}/>:<div className="radar-grid"><span>RADAR IMAGE MISSING</span><small>public/{cal.image}</small></div>}
-  {dots.map(dot=><i key={dot.steamid} className={'dot'+(dot.side==='CT'?' ct':' t')+(dot.alive?'':' dead')+(dot.observed?' observed':'')} style={{left:dot.u*100+'%',top:dot.v*100+'%',['--team']:dot.color||(dot.side==='CT'?'#d970c2':'#e8c97e')} as any} title={nameOf?nameOf({steamid:dot.steamid,name:dot.name},dot.side):dot.name}>
-   {dot.observed&&dot.yaw!==undefined&&<b style={{transform:`rotate(${dot.yaw}deg)`}}/>}
-  </i>)}
-  {bomb&&<i className={'bomb'+(bomb.planted?' planted':'')} style={{left:bomb.u*100+'%',top:bomb.v*100+'%'}}/>}
-  {grenades.map(nade=><i key={nade.id} className={'nade nade-'+nade.kind+(nade.deployed?' deployed':'')} style={{left:nade.u*100+'%',top:nade.v*100+'%'}} title={NADE_LABEL[nade.kind]}/>)}
-  <span className="radar-label">{state.map?.name?.replace('de_','').toUpperCase()||'—'}<small>{dots.length} TRACKED{grenades.length>0?` · ${grenades.length} NADE${grenades.length===1?'':'S'}`:''}</small></span>
- </div>;
-}
+// Radar: src/radar-view.tsx (shared with the standalone /radar page and the desktop radar window).
 // The sponsor slot: one logo at a time, changing on the host clock so every output shows the same
 // sponsor at the same moment. The layer's place and scenes come from Overlay Studio (sponsorWidget
 // supplies a default for stacks saved before the layer existed); the sponsors' own switch decides
@@ -119,7 +102,7 @@ return <div className={'hud '+(demoMode?'demo-hud':'')+(arranging?' arranging':'
  {view.banner&&layerVisible('phaseBanner')&&<div className={'phase-banner phase-'+view.banner} style={widgetStyleOf('phaseBanner')}>{view.banner==='freezetime'?'FREEZE TIME':view.banner==='round-over'?'ROUND OVER':'TACTICAL PAUSE'}</div>}
  {view.banner==='round-over'&&lastRound&&layerVisible('roundResult')&&<div className="round-result" style={widgetStyleOf('roundResult')}><span>{team(lastRound.winner||'CT').name}</span><b>{lastRound.winnerDetail?(lastRound.winnerDetail==='bomb'?'BOMB':lastRound.winnerDetail==='defuse'?'DEFUSE':(lastRound.winnerDetail as string)):'—'}</b><i>{lastRound.ctScore} : {lastRound.tScore}</i></div>}
  {view.card&&layerVisible('phaseCard')&&<div className={'phase-card phase-card-'+view.card.kind} style={widgetStyleOf('phaseCard')}><h3>{view.card.kind==='warmup'?'WARMUP':view.card.kind==='intermission'?'INTERMISSION':view.card.winner?`${team(view.card.winner).name} WINS THE MAP`:'MAP OVER'}</h3><p>{config?.event?.name||''}{config?.format?` · ${config.format.toUpperCase()}`:''}</p></div>}
- {controls.radar&&layerVisible('radar')&&view.rosters&&<Radar key={state.map?.name||'none'} state={state} sides={sides} radars={radars} pos={styleOf('radar')} nameOf={nameOf}/>}
+ {controls.radar&&layerVisible('radar')&&view.rosters&&<RadarPanel key={state.map?.name||'none'} state={state} sides={sides} radars={radars} pos={styleOf('radar')} nameOf={nameOf} now={now}/>}
  {controls.killfeed&&layerVisible('killfeed')&&view.killfeed&&<Killfeed events={events} sides={sides} pos={styleOf('killfeed')} nameOf={nameOf} now={hostNow}/>}
  {view.rosters&&rosterOrder.map((side,index)=>{const id=index===0?'rosterLeft':'rosterRight';return layerVisible(id)&&<div className={'roster roster-'+index} key={side} style={styleOf(id)}><div className="roster-label">{team(rosterOrder[index]).name}<span>{rosterOrder[index]}</span></div>{Array.from({length:5},(_,i)=>{const p=players.filter(p=>p.team===side).sort((a,b)=>(a.observer_slot??99)-(b.observer_slot??99))[i];return p?<Strip key={p.steamid} p={p} name={nameOf(p,p.team)} observed={p.steamid===state.player?.steamid}/>:<div className="player empty" key={i}>— Waiting for player</div>})}</div>})}
  {controls.lowerThird&&layerVisible('lowerThird')&&view.lowerThird&&observed&&(()=>{const entry=identify(roster,observed,sideTeamId(observed.team)),card=entry&&cardOf(entry),sub=[card?.realName,card?.role].filter(Boolean).join(' · ');return <div className="lower-third" style={styleOf('lowerThird')}><span className={'avatar'+(card?.photo?' has-photo':'')}>{card?.photo?<img src={assetUrl(card.photo)} alt=""/>:<Users size={23}/>}</span><div><small>OBSERVING · {observed.team||'–'}</small><b>{nameOf(observed,observed.team)}</b>{sub&&<small className="lt-sub">{sub}</small>}</div><WeaponIcon name={activeWeapon?.name} kind={weaponInfo(activeWeapon?.name,activeWeapon?.type)?.kind} size={34}/><span>{activeWeapon?.ammo_clip??'–'} <small>/ {activeWeapon?.ammo_reserve??'–'}</small></span></div>})()}

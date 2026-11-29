@@ -11,6 +11,8 @@
 //!   host may add some) and a reply that is not one at all yields `None`, which leaves everything as it was;
 //! * [`Report::to_json`] writes the check-in body, escaping every string it did not choose itself.
 
+use crate::geometry::Rect;
+
 /// What the host wants, as of `revision`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reply {
@@ -22,6 +24,12 @@ pub struct Reply {
     /// Closing the app window hides SCOUT to the system tray (true) or quits it. A host that does not send it
     /// (an older one) leaves the tray behaviour on: closing must never silently strand an invisible process.
     pub close_to_tray: bool,
+    /// The observer radar in a window of its own, whether it stays on top, and where it was last left.
+    pub radar_window: bool,
+    pub radar_on_top: bool,
+    pub radar_rect: Option<Rect>,
+    pub radar_hotkey: String,
+    pub autozoom_hotkey: String,
     pub commands: Vec<Command>,
 }
 
@@ -47,6 +55,11 @@ impl Reply {
             app_hotkey: String::new(),
             quit_hotkey: String::new(),
             close_to_tray: true,
+            radar_window: false,
+            radar_on_top: true,
+            radar_rect: None,
+            radar_hotkey: String::new(),
+            autozoom_hotkey: String::new(),
             commands: Vec::new(),
         };
         for line in body.lines() {
@@ -59,6 +72,11 @@ impl Reply {
                 "app_hotkey" => reply.app_hotkey = hotkey(value),
                 "quit_hotkey" => reply.quit_hotkey = hotkey(value),
                 "close_to_tray" => reply.close_to_tray = crate::config::parse_bool(value).unwrap_or(true),
+                "radar_window" => reply.radar_window = crate::config::parse_bool(value).unwrap_or(false),
+                "radar_on_top" => reply.radar_on_top = crate::config::parse_bool(value).unwrap_or(true),
+                "radar_rect" => reply.radar_rect = parse_window_rect(value),
+                "radar_hotkey" => reply.radar_hotkey = hotkey(value),
+                "autozoom_hotkey" => reply.autozoom_hotkey = hotkey(value),
                 "command" => {
                     let command = match value {
                         "quit" => Some(Command::Quit),
@@ -82,13 +100,30 @@ impl Reply {
     }
 
     /// The hotkeys, in the order the shell registers them.
-    pub fn hotkeys(&self) -> [(Hotkey, &str); 3] {
-        [(Hotkey::Overlay, &self.overlay_hotkey), (Hotkey::App, &self.app_hotkey), (Hotkey::Quit, &self.quit_hotkey)]
+    pub fn hotkeys(&self) -> [(Hotkey, &str); 5] {
+        [
+            (Hotkey::Overlay, &self.overlay_hotkey),
+            (Hotkey::App, &self.app_hotkey),
+            (Hotkey::Quit, &self.quit_hotkey),
+            (Hotkey::Radar, &self.radar_hotkey),
+            (Hotkey::Autozoom, &self.autozoom_hotkey),
+        ]
     }
 }
 
 /// A hotkey the host sent that the shell's own validation does not accept is treated as "none" rather than
 /// handed to the plugin: the app shows it as not registered.
+/// `x,y,width,height` of a window the operator placed: any position (a second monitor can be left of or above
+/// the first), but a size a radar can be drawn in.
+fn parse_window_rect(value: &str) -> Option<Rect> {
+    let parts: Vec<&str> = value.split(',').map(str::trim).collect();
+    if parts.len() != 4 {
+        return None;
+    }
+    let rect = Rect::new(parts[0].parse().ok()?, parts[1].parse().ok()?, parts[2].parse().ok()?, parts[3].parse().ok()?);
+    (rect.width >= 120 && rect.height >= 120 && rect.x > -30_000 && rect.y > -30_000).then_some(rect)
+}
+
 fn hotkey(value: &str) -> String {
     crate::config::validate_hotkey(value).unwrap_or_default()
 }
@@ -98,6 +133,10 @@ pub enum Hotkey {
     Overlay,
     App,
     Quit,
+    /// Show / hide the radar window.
+    Radar,
+    /// Autozoom on / off (a radar setting the host owns, so it travels as an action).
+    Autozoom,
 }
 
 impl Hotkey {
@@ -106,6 +145,8 @@ impl Hotkey {
             Hotkey::Overlay => "overlay",
             Hotkey::App => "app",
             Hotkey::Quit => "quit",
+            Hotkey::Radar => "radar",
+            Hotkey::Autozoom => "autozoom",
         }
     }
 }
@@ -130,6 +171,13 @@ pub struct Report {
     pub hotkeys: Vec<(Hotkey, HotkeyState)>,
     /// A hotkey press since the last check-in that the host has not acknowledged yet.
     pub overlay_set: Option<bool>,
+    pub radar_visible: bool,
+    /// The radar window switched with its shortcut or closed with its own ✕, not acknowledged yet.
+    pub radar_window_set: Option<bool>,
+    /// The radar window's place, when it moved since the last check-in.
+    pub radar_rect: Option<Rect>,
+    /// Shortcut presses that ask the host for something, e.g. `toggle-autozoom`.
+    pub actions: Vec<&'static str>,
 }
 
 impl Report {
@@ -142,17 +190,28 @@ impl Report {
             };
             hotkeys.push(format!("\"{}\":{{\"key\":{},\"ok\":{}{error}}}", which.name(), json_string(&state.key), state.ok));
         }
-        let overlay_set = match self.overlay_set {
-            Some(value) => format!(",\"overlaySet\":{value}"),
-            None => String::new(),
-        };
+        let mut extra = String::new();
+        if let Some(value) = self.overlay_set {
+            extra.push_str(&format!(",\"overlaySet\":{value}"));
+        }
+        if let Some(value) = self.radar_window_set {
+            extra.push_str(&format!(",\"radarWindowSet\":{value}"));
+        }
+        if let Some(rect) = self.radar_rect {
+            extra.push_str(&format!(",\"radarRect\":{{\"x\":{},\"y\":{},\"width\":{},\"height\":{}}}", rect.x, rect.y, rect.width, rect.height));
+        }
+        if !self.actions.is_empty() {
+            let actions: Vec<String> = self.actions.iter().map(|action| json_string(action)).collect();
+            extra.push_str(&format!(",\"actions\":[{}]", actions.join(",")));
+        }
         format!(
-            "{{\"version\":{},\"overlayVisible\":{},\"game\":{},\"appVisible\":{},\"licenceBlocked\":{},\"hotkeys\":{{{}}}{overlay_set}}}",
+            "{{\"version\":{},\"overlayVisible\":{},\"game\":{},\"appVisible\":{},\"licenceBlocked\":{},\"radarVisible\":{},\"hotkeys\":{{{}}}{extra}}}",
             json_string(&self.version),
             self.overlay_visible,
             json_string(self.game),
             self.app_visible,
             self.licence_blocked,
+            self.radar_visible,
             hotkeys.join(",")
         )
     }
@@ -192,11 +251,25 @@ pub struct OverlaySwitch {
 
 impl Default for OverlaySwitch {
     fn default() -> Self {
-        Self { enabled: true, presses: 0, acknowledged: 0, revision: None }
+        Self::new(true)
     }
 }
 
 impl OverlaySwitch {
+    /// The same logic serves any switch that both the app and the shell can flip (the radar window too).
+    pub fn new(enabled: bool) -> Self {
+        Self { enabled, presses: 0, acknowledged: 0, revision: None }
+    }
+
+    /// A local change to a given value (the radar window closed with its ✕): a press, if it changes anything.
+    pub fn set(&mut self, enabled: bool) -> bool {
+        if enabled == self.enabled {
+            return false;
+        }
+        self.toggle();
+        true
+    }
+
     pub fn enabled(&self) -> bool {
         self.enabled
     }
@@ -216,14 +289,19 @@ impl OverlaySwitch {
 
     /// A reply arrived for a check-in that carried `sent_presses`. Returns true when the switch changed.
     pub fn apply(&mut self, sent_presses: u64, reply: &Reply) -> bool {
+        self.apply_value(sent_presses, reply.revision, reply.overlay)
+    }
+
+    /// `apply` for a switch other than the overlay: the host's value for it in the same reply.
+    pub fn apply_value(&mut self, sent_presses: u64, revision: u64, value: bool) -> bool {
         self.acknowledged = self.acknowledged.max(sent_presses);
-        self.revision = Some(reply.revision);
+        self.revision = Some(revision);
         if self.presses != self.acknowledged {
             // Pressed again while this check-in was travelling: the local value stands until the next one.
             return false;
         }
-        let changed = self.enabled != reply.overlay;
-        self.enabled = reply.overlay;
+        let changed = self.enabled != value;
+        self.enabled = value;
         changed
     }
 }
@@ -281,10 +359,14 @@ mod tests {
                 (Hotkey::App, HotkeyState { key: "F9".into(), ok: true, error: None }),
             ],
             overlay_set: Some(false),
+            radar_visible: false,
+            radar_window_set: None,
+            radar_rect: None,
+            actions: Vec::new(),
         };
         assert_eq!(
             report.to_json(),
-            r#"{"version":"0.2.0","overlayVisible":true,"game":"foreground","appVisible":false,"licenceBlocked":false,"hotkeys":{"overlay":{"key":"F8","ok":false,"error":"in use by \"x\"\n\\"},"app":{"key":"F9","ok":true}},"overlaySet":false}"#
+            r#"{"version":"0.2.0","overlayVisible":true,"game":"foreground","appVisible":false,"licenceBlocked":false,"radarVisible":false,"hotkeys":{"overlay":{"key":"F8","ok":false,"error":"in use by \"x\"\n\\"},"app":{"key":"F9","ok":true}},"overlaySet":false}"#
         );
     }
 
@@ -317,6 +399,47 @@ mod tests {
         switch.apply(sent, &reply(3, false));
         assert!(!switch.enabled());
         assert_eq!(switch.outgoing().1, None);
+    }
+
+    #[test]
+    fn radar_window_fields_and_report() {
+        let reply = Reply::parse("revision=3\noverlay=1\nradar_window=1\nradar_on_top=0\nradar_rect=-1600,40,520,540\nradar_hotkey=Ctrl+F7\nautozoom_hotkey=Alt+Z\n").unwrap();
+        assert!(reply.radar_window);
+        assert!(!reply.radar_on_top);
+        assert_eq!(reply.radar_rect, Some(Rect::new(-1600, 40, 520, 540)), "a monitor left of the main one is a real place");
+        assert_eq!(reply.hotkeys()[3], (Hotkey::Radar, "Ctrl+F7"));
+        assert_eq!(reply.hotkeys()[4], (Hotkey::Autozoom, "Alt+Z"));
+        assert_eq!(Reply::parse("revision=1\noverlay=1\nradar_rect=0,0,10,10\n").unwrap().radar_rect, None, "too small to draw a radar in");
+        assert_eq!(Reply::parse("revision=1\noverlay=1\nradar_rect=-32000,-32000,500,500\n").unwrap().radar_rect, None, "a minimised window's parking spot");
+        let defaults = Reply::parse("revision=1\noverlay=1\n").unwrap();
+        assert!(!defaults.radar_window && defaults.radar_on_top);
+        let report = Report {
+            version: "1".into(),
+            overlay_visible: false,
+            game: "none",
+            app_visible: true,
+            licence_blocked: false,
+            hotkeys: Vec::new(),
+            overlay_set: None,
+            radar_visible: true,
+            radar_window_set: Some(false),
+            radar_rect: Some(Rect::new(10, 20, 500, 520)),
+            actions: vec!["toggle-autozoom"],
+        };
+        assert!(report.to_json().ends_with(r#","radarVisible":true,"hotkeys":{},"radarWindowSet":false,"radarRect":{"x":10,"y":20,"width":500,"height":520},"actions":["toggle-autozoom"]}"#));
+    }
+
+    #[test]
+    fn a_radar_window_closed_by_hand_is_reported_then_followed() {
+        let mut switch = OverlaySwitch::new(true);
+        assert!(switch.set(false));
+        assert!(!switch.set(false), "already off");
+        let (sent, pending) = switch.outgoing();
+        assert_eq!(pending, Some(false));
+        switch.apply_value(sent, 2, false);
+        assert_eq!(switch.outgoing().1, None);
+        assert!(switch.apply_value(sent, 3, true), "the app opens it again");
+        assert!(switch.enabled());
     }
 
     #[test]

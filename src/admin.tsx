@@ -3,6 +3,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ArrowDown,ArrowUp,Image as ImageIcon,Plus,Save,Trash2,Upload,X} from 'lucide-react';
 import {emptyPlayer,MAX_SPONSORS,SPONSOR_CAPTION,SPONSORS_DEFAULT,type ScoutConfig,type TeamConfig,type MapConfig,type BracketMatch,type SponsorsConfig} from '../server/config';
 import type {RadarsConfig,RadarMapConfig} from '../server/radars';
+import {DEFAULT_LEVELS,radarDisplay,type RadarDisplay} from './radar';
 import {buildBracket,playableSets,teamFromEntrant,type StartggEvent} from '../server/startgg';
 import type {StartggTokenView} from '../server/startgg-token';
 import {assetUrl} from './assets';
@@ -418,6 +419,7 @@ export function RadarsEditor({radars,seriesMaps,onChange,onSave,dirty}:{radars:R
    <label className="field"><span>OVERVIEW PIXEL SIZE</span><NumberInput min={1} value={overviewSize} onValue={value=>onChange({...radars,overviewSize:value&&value>0?value:1024})}/></label>
    <p className="radars-note">Images render inside the square radar panel; 1024 × 1024 matches the official overviews. Uploaded images live under <code>uploads/radars/</code> and are pruned when replaced.</p>
   </div>
+  <RadarDisplayEditor radars={radars} onChange={onChange}/>
   <div className="section-label map-series-label">MAP RADARS · {entries.length}</div>
   <div className="radar-rows">
    {entries.map(([name,map],index)=><div className={'radar-row'+(map.scale>0?'':' invalid')} key={index}>
@@ -430,10 +432,69 @@ export function RadarsEditor({radars,seriesMaps,onChange,onSave,dirty}:{radars:R
      <label className="field"><span>SIZE (OPTIONAL)</span><NumberInput allowEmpty min={1} value={map.size} placeholder={String(overviewSize)} onValue={value=>update(name,{size:value})}/></label>
     </div>
     <button type="button" className="icon-button danger" title="Remove radar" onClick={()=>remove(name)}><Trash2 size={14}/></button>
+    <RadarMapExtras name={name} map={map} onChange={patch=>update(name,patch)}/>
    </div>)}
    {!entries.length&&<p className="radars-empty">No radar entries — add a map to calibrate it.</p>}
   </div>
   <datalist id="scout-radar-names">{[...new Set([...MAP_NAMES,...seriesMaps])].map(name=><option value={name} key={name}/>)}</datalist>
   <button type="button" className="control-button dashed wide" onClick={add}><span><Plus size={13}/> Add map radar</span></button>
  </section>;
+}
+
+// The radar's look and behaviour (config/radars.json `display`), for every map. See src/radar-view.tsx.
+function RadarDisplayEditor({radars,onChange}:{radars:RadarsConfig;onChange:(next:RadarsConfig)=>void}){
+ const display=radarDisplay(radars);
+ const set=(patch:Partial<RadarDisplay>)=>onChange({...radars,display:{...display,...patch}});
+ const mode=display.background==='theme'||display.background==='transparent'?display.background:'custom';
+ const toggles:[keyof RadarDisplay,string,string][]=[
+  ['autozoom','Autozoom','Pans and zooms to keep the action filling the radar when it is concentrated.'],
+  ['advisories','Advisories','Who to watch now: defusing, planting, last alive — with their observer slot.'],
+  ['slotNumbers','Slot numbers','The observer slot (the key that switches to the player) on every dot.'],
+  ['splitLevels','Split floors','Nuke and Vertigo: the lower floor as its own panel when it has an image.'],
+  ['buyzones','Buy zones in freeze time','Shows the map\'s buy-zone overlay while players can buy.'],
+ ];
+ return <div className="radar-display">
+  <div className="section-label">RADAR DISPLAY · EVERY MAP</div>
+  <div className="radar-display-grid">
+   <label className="field"><span>BACKGROUND</span><select value={mode} onChange={event=>set({background:event.target.value==='custom'?'#100b16':event.target.value})}>
+    <option value="theme">Overlay theme</option><option value="custom">Custom colour</option><option value="transparent">Transparent</option>
+   </select></label>
+   {mode==='custom'&&<label className="field"><span>COLOUR</span><input type="color" value={display.background} onChange={event=>set({background:event.target.value})}/></label>}
+   {mode==='custom'&&<label className="field"><span>OPACITY · {Math.round(display.opacity*100)}%</span><input type="range" min={0} max={100} value={Math.round(display.opacity*100)} onChange={event=>set({opacity:Number(event.target.value)/100})}/></label>}
+   <label className="field"><span>HEIGHT INDICATOR</span><select value={display.zIndicator} onChange={event=>set({zIndicator:event.target.value as RadarDisplay['zIndicator']})}>
+    <option value="none">Off</option><option value="color">Brightness (higher is brighter)</option><option value="scale">Size (higher is bigger)</option>
+   </select></label>
+  </div>
+  <div className="radar-display-toggles">
+   {toggles.map(([key,label,hint])=><label className="toggle-field" key={key} title={hint}><input type="checkbox" checked={display[key] as boolean} onChange={event=>set({[key]:event.target.checked} as Partial<RadarDisplay>)}/><span>{label}<small>{hint}</small></span></label>)}
+  </div>
+  <p className="radars-note">The same radar on its own, any size: <a href="/radar" target="_blank" rel="noreferrer"><code>{location.origin}/radar</code></a> — add <code>?bg=transparent</code> for an OBS browser source. The desktop app can also show it in an always-on-top window (Desktop app section).</p>
+ </div>;
+}
+
+// A map's extras: the lower floor (height threshold and its own image) and the buy-zone overlay.
+function RadarMapExtras({name,map,onChange}:{name:string;map:RadarMapConfig;onChange:(patch:Partial<RadarMapConfig>)=>void}){
+ const builtIn=DEFAULT_LEVELS[name]?.[0];
+ const level=map.levels?.[0]||(builtIn?{...builtIn}:undefined);
+ const setLevel=(patch:Partial<{name:string;belowZ:number;image:string}>|null)=>{
+  if(patch===null){onChange({levels:[]});return}
+  const next={name:level?.name||'lower',belowZ:level?.belowZ??0,...(level?.image?{image:level.image}:{}),...patch};
+  if(!next.image) delete (next as any).image;
+  onChange({levels:[next]});
+ };
+ return <div className="radar-extras">
+  <div className="radar-extra">
+   <b>Lower floor</b>
+   {level?<>
+    <label className="field"><span>BELOW HEIGHT (Z)</span><NumberInput value={level.belowZ} onValue={value=>setLevel({belowZ:value??0})}/></label>
+    <div className="radar-extra-image"><span>LOWER IMAGE</span><ImageUpload compact kind="radar" value={level.image} title={`${name} lower floor`} onChange={path=>setLevel({image:path})}/></div>
+    <button type="button" className="mini-button" onClick={()=>setLevel(null)}>No lower floor</button>
+   </>:<button type="button" className="mini-button" onClick={()=>setLevel({belowZ:0})}>Add a lower floor</button>}
+  </div>
+  <div className="radar-extra">
+   <b>Buy zones</b>
+   <div className="radar-extra-image"><span>OVERLAY (FREEZE TIME)</span><ImageUpload compact kind="radar" value={map.buyzones} title={`${name} buy zones`} onChange={path=>onChange({buyzones:path})}/></div>
+   <small>A transparent PNG the size of the radar image, with the buy zones drawn on it.</small>
+  </div>
+ </div>;
 }

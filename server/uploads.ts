@@ -6,7 +6,7 @@ export const UPLOAD_DIRS=['logos','maps','radars','players','overlays','sponsors
 export type UploadDir=typeof UPLOAD_DIRS[number];
 
 // Every uploads/... path the saved configuration still points at.
-export function referencedUploads(config:Pick<ScoutConfig,'teams'|'maps'>&{sponsors?:Pick<ScoutConfig['sponsors'],'items'>},radars?:{maps?:Record<string,{image?:string}|undefined>}|null,overlay?:{widgets?:Array<{asset?:string}>}|null):Set<string> {
+export function referencedUploads(config:Pick<ScoutConfig,'teams'|'maps'>&{sponsors?:Pick<ScoutConfig['sponsors'],'items'>},radars?:{maps?:Record<string,{image?:string;buyzones?:string;levels?:Array<{image?:string}>}|undefined>}|null,overlay?:{widgets?:Array<{asset?:string}>}|null):Set<string> {
  const referenced=new Set<string>();
  const keep=(value?:string)=>{if(value&&value.startsWith('uploads/')) referenced.add(value)};
  for(const team of config.teams){
@@ -15,7 +15,8 @@ export function referencedUploads(config:Pick<ScoutConfig,'teams'|'maps'>&{spons
  }
  for(const map of config.maps) keep(map.image);
  for(const sponsor of config.sponsors?.items||[]) keep(sponsor.logo);
- for(const entry of Object.values(radars?.maps||{})) keep(entry?.image);
+ // The main image, the lower floors' images and the buy-zone overlay are all the radar's.
+ for(const entry of Object.values(radars?.maps||{})){keep(entry?.image);keep(entry?.buyzones);for(const level of entry?.levels||[]) keep(level?.image)}
  for(const widget of overlay?.widgets||[]) keep(widget.asset);
  return referenced;
 }

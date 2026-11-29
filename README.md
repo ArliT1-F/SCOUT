@@ -325,6 +325,22 @@ GSI reports the countdown as it was when the packet was sent, so the HUD extrapo
 - **Custom radars in the panel** — *Map radars → Custom radars* edits the whole file: upload or replace the image per map (stored under `public/uploads/radars/`, pruned when replaced), tune `posX`/`posY`/`scale`/`size`, and add maps outside the default pool. **Save radars** sends `PUT /api/radars`, which validates (zod, `server/radars.ts`), writes `config/radars.json` atomically and broadcasts it to every output view. The preview picks up uploaded images and calibration edits before saving, so dots can be tuned against the image live. The same pack's scene pictures — `images/thumbs` — ship resized in `public/thumbs/` as the default pictures for the Matchup and Map series scenes (see [Broadcast scenes](#broadcast-scenes)), while `images/<map>.png` (map badges) stay ordinary images you can upload per map in **Match setup**.
 - Unverified without a real observer machine: the calibration values themselves, and the grenade `type`/`effecttime` vocabulary (matched defensively across every known spelling; verify a thrown smoke blooms and clears with the real feed). Verify by watching a player walk a known route with `cl_radar` in game — the dot must follow the same path on the same callouts.
 
+### Observer radar
+
+The radar is built for observers as well as for the broadcast. Everything it shows is worked out in SCOUT (`src/radar.ts`, drawn by `src/radar-view.tsx`) from the GSI data CS2 already sends — no other program, no game hooks:
+
+- **Dots** carry the player's **observer slot number** (the key that switches to them), a ring on the player being watched with a heading arrow, a glow when **fully flashed**, a muzzle flash when **shooting** (the magazine lost rounds since the last packet), a red edge when **taking damage**, a dashed gold ring on the **bomb carrier**, and a **cross** where a player died.
+- **Two-level maps**: Nuke and Vertigo know their lower floor from the height in each position (CS2's own overview thresholds: below −495 on Nuke, below 11700 on Vertigo; editable per map). With a lower-floor image uploaded in *Map radars*, that floor is its **own panel** (a corner panel on the HUD radar, side by side on a wide radar window); without one, players down there are marked with a dashed outline.
+- **Autozoom** pans and zooms to keep concentrated action filling the radar, within a zoom limit and never past the map's edge.
+- **Advisories** — *Defusing*, *Planting*, *Last alive*, in that priority, with the player's slot number — on the radar and as the **Observer call** in the panel's Quick controls.
+- **Height indicator** by brightness or by size, against the lowest and highest positions seen on the map.
+- **Buy zones** during freeze time from an optional per-map overlay image, **smokes / fires / flashes**, and any **background**: the overlay theme's, a custom colour and opacity, or transparent.
+- **On its own**: `/radar` is the radar alone at any size — an OBS browser source (`/radar?bg=transparent`), a second screen, or the desktop app's **radar window** (always on top if wanted, reopens where it was left; *Desktop app → Observer radar window*, or the tray menu).
+- **Shortcuts**: *Desktop app → Keyboard shortcuts* can bind the radar window and autozoom to global keys.
+
+All of it is set under *Map radars → Radar display*, saved in `config/radars.json` (`display`, and per map `levels` and `buyzones`).
+
+
 ### Phase-based visibility
 
 `src/phases.ts` maps the GSI phase onto what the live scene is allowed to show; it is pure, so `tests/phases.test.ts` covers it without a browser. The scene is *not* hidden while waiting for data beyond what the phase justifies, and output routes still render nothing at all without live state.

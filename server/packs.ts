@@ -70,7 +70,7 @@ function referencedPaths(config:ScoutConfig,radars:RadarsConfig,overlay:OverlayC
  for(const team of config.teams){keep(team.logo);for(const player of team.players)keep(player.photo)}
  for(const map of config.maps)keep(map.image);
  for(const sponsor of config.sponsors.items)keep(sponsor.logo);
- for(const map of Object.values(radars.maps))keep(map.image);
+ for(const map of Object.values(radars.maps)){keep(map.image);keep(map.buyzones);for(const level of map.levels||[])keep(level.image)}
  for(const widget of overlay.widgets)keep(widget.asset);
  return refs;
 }

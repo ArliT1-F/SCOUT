@@ -94,11 +94,35 @@ test('a malformed check-in is still a check-in, with safe defaults', async () =>
 }));
 
 test('the reply is plain key=value lines the shell can parse without JSON', () => {
- assert.equal(shellReply(DEFAULT_SHELL_SETTINGS,7),'revision=7\noverlay=1\noverlay_hotkey=F8\napp_hotkey=F9\nquit_hotkey=Ctrl+Shift+F8\nclose_to_tray=1\n');
+ assert.equal(shellReply(DEFAULT_SHELL_SETTINGS,7),'revision=7\noverlay=1\noverlay_hotkey=F8\napp_hotkey=F9\nquit_hotkey=Ctrl+Shift+F8\nclose_to_tray=1\nradar_window=0\nradar_on_top=1\nradar_hotkey=\nautozoom_hotkey=\n');
 });
 
 test('closing the window hides to the tray unless the app says quit', async () => withControl(async control => {
  assert.equal(control.current.closeToTray,true);
  await control.update({closeToTray:false});
  assert.match((await control.heartbeat({})).reply,/^close_to_tray=0$/m);
+}));
+
+test('the radar window: a switch, a remembered place, its own shortcuts', async () => withControl(async control => {
+ assert.equal(control.current.radarWindow,false,'off until asked for');
+ let {reply}=await control.heartbeat({});
+ assert.match(reply,/^radar_window=0$/m);
+ assert.doesNotMatch(reply,/^radar_rect=/m,'no place remembered yet');
+ await control.update({radarWindow:true,radarHotkey:'ctrl+f7',autozoomHotkey:'alt+z'});
+ ({reply}=await control.heartbeat({radarRect:{x:40,y:60,width:520,height:540}}));
+ assert.match(reply,/^radar_window=1$/m);
+ assert.match(reply,/^radar_hotkey=Ctrl\+F7$/m);
+ assert.match(reply,/^autozoom_hotkey=Alt\+Z$/m);
+ assert.deepEqual(control.current.radarRect,{x:40,y:60,width:520,height:540});
+ ({reply}=await control.heartbeat({}));
+ assert.match(reply,/^radar_rect=40,60,520,540$/m,'it opens where it was left');
+ // Closed with its own ✕ (or the shortcut): the app shows it off.
+ await control.heartbeat({radarWindowSet:false});
+ assert.equal(control.current.radarWindow,false);
+ // A shortcut that asks the host for something comes back as an action.
+ const {actions}=await control.heartbeat({actions:['toggle-autozoom']});
+ assert.deepEqual(actions,['toggle-autozoom']);
+ await assert.rejects(control.update({radarHotkey:'F8'}),ShellSettingsError,'F8 is already the overlay');
+ assert.equal((await control.heartbeat({radarRect:{x:0,y:0,width:5,height:5}})).changed!==undefined,true);
+ assert.deepEqual(control.current.radarRect,{x:40,y:60,width:520,height:540},'a nonsense size is ignored');
 }));

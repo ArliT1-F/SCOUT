@@ -75,6 +75,9 @@ The panel is where matches are set up. The tabs you will touch first:
 - **Overview** — the state of everything: the CS2 feed, what is on air, the OBS connection.
 - **Teams, players, maps** — your teams, rosters and the map pictures. Nine maps are already there.
 - **Broadcast scenes** — what the overlay shows and when.
+- **Map radars** — the radar's look: autozoom, who-to-watch advisories, slot numbers, Nuke's and
+  Vertigo's lower floor, background. The radar on its own (for a second screen or OBS) is at
+  `/radar`; **Desktop app** can open it in an always-on-top window.
 - **OBS** — shows the address to paste into OBS. In OBS: **Sources → + → Browser**, size
   **1920×1080**, paste the address, and switch *Shutdown source when not visible* **off**. Do not add
   a chroma key and do not add Custom CSS: SCOUT's overlay is transparent by itself.

@@ -452,6 +452,49 @@ input,select{background:var(--bg-soft);border:1px solid var(--line);border-radiu
 .radar .nade-unknown{background:#8f7f9e}
 .radar-label{position:absolute;left:0;bottom:0;right:0;background:#171021ee;padding:6px 10px;font-size:14px;letter-spacing:3px;color:var(--text-dim,#d9cbe6)}
 .radar-label small{float:right;color:var(--text-faint,#8b7a9c);letter-spacing:1px;font-size:11px;padding-top:3px}
+/* Observer radar (src/radar-view.tsx). Each floor is a pane; its stage is the square map, moved and
+   scaled by autozoom. Markers inside the stage counter-scale (the `scale` property, apart from any
+   transform) so a zoomed radar shows a closer map, not bigger dots. */
+.radar-pane{position:absolute;inset:0;overflow:hidden}
+.radar-stage{position:absolute;inset:0;transform-origin:0 0;transition:transform .8s cubic-bezier(.2,.7,.2,1)}
+.radar-stage>i{scale:calc(1 / var(--radar-zoom,1))}
+.radar .radar-buyzones{opacity:.6;pointer-events:none}
+.radar .dot{width:18px;height:18px;margin:-9px 0 0 -9px;display:grid;place-items:center;transition:left .12s linear,top .12s linear}
+.radar .dot em{font:800 11px/1 var(--ui-font,inherit);font-style:normal;color:var(--theme-panel-solid,#100b16);position:relative;z-index:1}
+.radar .dot.observed{width:22px;height:22px;margin:-11px 0 0 -11px;box-shadow:0 0 0 2px var(--theme-panel-solid,#100b16),0 0 0 4px var(--text,#f2eef5)}
+.radar .dot b{z-index:0}
+.radar .dot.z-scale{scale:calc(var(--z-scale,1) / var(--radar-zoom,1))}
+.radar .dot.z-color{filter:brightness(var(--z-light,1))}
+/* Fully flashed: whitened and glowing. */
+.radar .dot.flashed{background:color-mix(in srgb,var(--team) 35%,#fff);filter:drop-shadow(0 0 5px #fff) drop-shadow(0 0 2px #fff)}
+/* Taking damage: a red edge for a moment. */
+.radar .dot.damaged{outline:3px solid var(--radar-damage,#ff4d5e);outline-offset:1px}
+/* Shooting: a muzzle burst behind the dot for one moment. */
+.radar .dot.shooting::after{content:"";position:absolute;inset:-8px;border-radius:50%;background:radial-gradient(circle,var(--radar-muzzle,#fff6c4) 0 35%,transparent 70%);z-index:-1}
+/* The bomb carrier: a dashed gold ring. */
+.radar .dot.bomb-carrier::before{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px dashed var(--gold,#e8c97e)}
+/* A player on the lower floor, drawn on the main image when the map has no lower image. */
+.radar .dot.lower{background:color-mix(in srgb,var(--team) 50%,var(--theme-panel-solid,#100b16));box-shadow:0 0 0 2px var(--theme-panel-solid,#100b16);outline:2px dashed var(--text,#f2eef5);outline-offset:1px}
+.radar .dot.lower em{color:var(--text,#f2eef5)}
+.radar .dot.lower.damaged{outline:3px solid var(--radar-damage,#ff4d5e)}
+/* Where a player died: a small cross in the team colour. */
+.radar .dot.dead{opacity:.75;background:transparent;box-shadow:none;width:12px;height:12px;margin:-6px 0 0 -6px}
+.radar .dot.dead::before,.radar .dot.dead::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:3px;margin:-1.5px 0 0 -7px;background:var(--team);border-radius:2px;transform:rotate(45deg)}
+.radar .dot.dead::after{transform:rotate(-45deg)}
+.radar-pane-label{position:absolute;right:6px;top:5px;font-size:10px;letter-spacing:2px;color:var(--text-faint,#8b7a9c);z-index:2}
+/* Two floors: a corner panel on the square HUD radar, side by side on a wide radar window. */
+.radar.split-inset .radar-lower{left:auto;top:auto;right:6px;bottom:34px;width:44%;height:44%;border:1px solid var(--line,#2b2233);background:var(--theme-panel-solid,#100b16)}
+.radar.split-side .radar-main{right:50%}
+.radar.split-side .radar-lower{left:50%;border-left:1px solid var(--line,#2b2233)}
+/* Advisory: the player the observer probably wants right now, by observer slot. */
+.radar-advisory{position:absolute;left:6px;top:6px;z-index:3;display:flex;align-items:center;gap:6px;padding:4px 9px 4px 5px;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--text,#f2eef5);background:var(--theme-panel-alt,#171021ee);border-left:3px solid var(--accent,#d970c2)}
+.radar-advisory b{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--text,#f2eef5);color:var(--theme-panel-solid,#100b16);font-size:11px}
+.radar-advisory.advisory-defuse,.radar-advisory.advisory-plant{border-left-color:var(--gold,#e8c97e);animation:radar-blink 1s steps(2,end) infinite}
+/* The standalone radar (/radar): as large as the window allows, square per floor. */
+.radar-output{position:fixed;inset:0;display:grid;place-items:center}
+.radar-output .radar{position:relative;left:auto;top:auto;width:min(100vw,100vh);height:min(100vw,100vh)}
+.radar-output .radar.split-side{width:min(100vw,200vh);height:min(50vw,100vh)}
+.radar-output .radar-empty{color:var(--text-faint,#8b7a9c);font:600 14px/1.6 system-ui,sans-serif;letter-spacing:1px;text-align:center}
 @keyframes radar-blink{50%{opacity:.35}}
 /* Broadcast scenes */
 /* ============================ Broadcast scenes (full-canvas graphics) ============================
@@ -1450,3 +1493,32 @@ button.workspace:hover{border-color:var(--accent-deep);background:var(--bg-hover
 .desktop-hint{display:flex;align-items:center;gap:7px;margin:12px 0 0;font-size:10px;color:var(--text-faint)}
 .desktop-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
 @media(max-width:720px){.desktop-overlay{flex-direction:column;align-items:stretch}.overlay-switch span{display:none}}
+/* Map radars: display settings and per-map extras (src/admin.tsx) */
+.radar-display{padding:4px 22px 10px}
+.radar-display-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin-top:8px}
+.radar-display-grid input[type=color]{height:38px;padding:2px;width:100%}
+.radar-display-grid input[type=range]{width:100%;accent-color:var(--accent)}
+.radar-display-toggles{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:12px}
+.radar-display-toggles .toggle-field{align-items:flex-start;padding:10px 12px;min-height:0}
+.radar-display-toggles .toggle-field span{display:block;font-weight:600}
+.radar-display-toggles .toggle-field small{display:block;font-weight:400;font-size:10px;color:var(--text-faint);margin-top:3px;line-height:1.5}
+.radar-display .radars-note{margin-top:12px}
+.radar-row{flex-wrap:wrap}
+.radar-extras{flex-basis:100%;display:grid;grid-template-columns:1fr 1fr;gap:12px;border-top:1px solid var(--line-soft);padding-top:12px}
+.radar-extra{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.radar-extra>b{width:78px;font-size:11px;font-weight:600}
+.radar-extra>small{flex:1;min-width:140px;font-size:9px;color:var(--text-faint)}
+.radar-extra .field{width:130px}
+.radar-extra-image{display:flex;flex-direction:column;gap:5px}
+.radar-extra-image>span{font-size:8px;letter-spacing:1px;color:var(--text-faint)}
+.radar-extra .image-preview,.radar-extra .image-empty{width:56px;height:56px}
+@media(max-width:900px){.radar-display-grid{grid-template-columns:1fr 1fr}.radar-extras{grid-template-columns:1fr}}
+/* Observer call in Quick controls (src/radar-view.tsx ObserverCall) */
+.observer-call{display:flex;align-items:center;gap:12px;margin-top:12px;padding:10px 12px;border:1px solid var(--line-soft);border-radius:7px;background:var(--bg-soft)}
+.observer-call-slot{width:34px;height:34px;flex-shrink:0;border-radius:6px;display:grid;place-items:center;font-size:18px;font-weight:800;background:var(--bg);color:var(--text-faint);border:1px solid var(--line)}
+.observer-call b{font-size:11px;font-weight:600;display:block}
+.observer-call small{font-size:9px;color:var(--text-faint);display:block;margin-top:3px}
+.observer-call.live{border-color:var(--accent-deep)}
+.observer-call.live .observer-call-slot{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.observer-call.advisory-defuse,.observer-call.advisory-plant{border-color:var(--warn)}
+.observer-call.advisory-defuse .observer-call-slot,.observer-call.advisory-plant .observer-call-slot{background:var(--warn);border-color:var(--warn)}

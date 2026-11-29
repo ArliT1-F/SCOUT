@@ -114,8 +114,8 @@ export function DesktopPanel({shell,canControl,isOwner,onNotice}:{shell?:ShellVi
  const report=shell?.report;
  const connected=!!shell?.connected;
  const hotkeyReport=(name:HotkeyName)=>report?.hotkeys?.[name];
- const setHotkey=(field:'overlayHotkey'|'appHotkey'|'quitHotkey')=>(value:string)=>void save({[field]:value},value?`Shortcut set to ${prettyKey(value)}`:'Shortcut removed');
- const failing=(['overlay','app','quit'] as HotkeyName[]).filter(name=>settings?.hotkeysEnabled&&report?.hotkeys?.[name]&&!report.hotkeys[name]!.ok);
+ const setHotkey=(field:'overlayHotkey'|'appHotkey'|'quitHotkey'|'radarHotkey'|'autozoomHotkey')=>(value:string)=>void save({[field]:value},value?`Shortcut set to ${prettyKey(value)}`:'Shortcut removed');
+ const failing=(['overlay','app','quit','radar','autozoom'] as HotkeyName[]).filter(name=>settings?.hotkeysEnabled&&report?.hotkeys?.[name]&&!report.hotkeys[name]!.ok);
  return <section className="panel desktop-panel">
   <div className="panel-heading">
    <h2>Desktop app <span className={'feed-state '+(connected?'receiving':'waiting')}>{connected?'RUNNING':'NOT RUNNING'}</span></h2>
@@ -145,8 +145,21 @@ export function DesktopPanel({shell,canControl,isOwner,onNotice}:{shell?:ShellVi
     <HotkeyField label="Overlay on / off" hint="The same switch as above." value={settings.overlayHotkey} report={hotkeyReport('overlay')} disabled={!canControl||busy||!settings.hotkeysEnabled} onChange={setHotkey('overlayHotkey')}/>
     <HotkeyField label="Show / hide this window" hint="Bring SCOUT up over the game, and put it away again." value={settings.appHotkey} report={hotkeyReport('app')} disabled={!canControl||busy||!settings.hotkeysEnabled} onChange={setHotkey('appHotkey')}/>
     <HotkeyField label="Quit SCOUT" hint="Closes the app, the overlay and the host it started." value={settings.quitHotkey} report={hotkeyReport('quit')} disabled={!canControl||busy||!settings.hotkeysEnabled} onChange={setHotkey('quitHotkey')}/>
+    <HotkeyField label="Radar window on / off" hint="Opens and closes the observer radar window (below)." value={settings.radarHotkey} report={hotkeyReport('radar')} disabled={!canControl||busy||!settings.hotkeysEnabled} onChange={setHotkey('radarHotkey')}/>
+    <HotkeyField label="Radar autozoom on / off" hint="Follow the action, or show the whole map — on every radar output." value={settings.autozoomHotkey} report={hotkeyReport('autozoom')} disabled={!canControl||busy||!settings.hotkeysEnabled} onChange={setHotkey('autozoomHotkey')}/>
    </div>}
    <p className="desktop-hint"><Keyboard size={13}/><span>Press <b>Change</b>, then the keys. Letters and digits need Ctrl, Alt or Shift so they do not block typing. Esc cancels.</span></p>
+
+   <div className="section-label">OBSERVER RADAR WINDOW</div>
+   <div className="toggle-row">
+    <div><b>Radar window</b><small>{settings?.radarWindow?(connected?(report?.radarVisible?'Open. Move and resize it anywhere — it reopens in the same place.':'Opening…'):'On — opens when the desktop app runs.'):'The observer radar in its own window, any size, on any screen. Close it with its ✕ or here.'}</small></div>
+    <button disabled={!canControl||busy||!settings} aria-label="Toggle the radar window" aria-pressed={!!settings?.radarWindow} className={'toggle '+(settings?.radarWindow?'enabled':'')} onClick={()=>void save({radarWindow:!settings?.radarWindow},settings?.radarWindow?'Radar window closed':'Radar window opening')}><i/></button>
+   </div>
+   <div className="toggle-row">
+    <div><b>Keep the radar window on top</b><small>Stays above CS2 (Fullscreen Windowed) and other windows.</small></div>
+    <button disabled={!canControl||busy||!settings} aria-label="Keep the radar window on top" aria-pressed={!!settings?.radarOnTop} className={'toggle '+(settings?.radarOnTop?'enabled':'')} onClick={()=>void save({radarOnTop:!settings?.radarOnTop})}><i/></button>
+   </div>
+   <p className="desktop-hint">The same radar in OBS or a browser: <a href="/radar" target="_blank" rel="noreferrer"><code>{location.origin}/radar</code></a> (add <code>?bg=transparent</code> for OBS). Its look — autozoom, advisories, slot numbers, floors — is set under <b>Map radars</b>.</p>
 
    <div className="section-label">APP</div>
    <div className="toggle-row">

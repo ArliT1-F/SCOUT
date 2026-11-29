@@ -7,7 +7,7 @@ export interface PlayerState { steamid:string; name:string; observer_slot?:numbe
 // docs (`smoke`/`smokegrenade`, `frag`/`hegrenade`, `fire`/`inferno`/`molotov`), so the radar matches
 // every known variant rather than one spelling.
 export interface GrenadeState { type?:string; owner?:string; lifetime?:string|number; effecttime?:string|number; position?:string; velocity?:string }
-export interface MatchState { provider?:{steamid?:string;timestamp?:number};map?:{name:string;phase:string;round:number;team_ct:{name:string;score:number};team_t:{name:string;score:number}};round?:{phase:string;win_team?:'CT'|'T';bomb?:string};player?:PlayerState;allplayers?:Record<string,PlayerState>;phase_countdowns?:{phase:string;phase_ends_in:string|number};bomb?:{state:string;countdown?:string;position?:string};grenades?:Record<string,GrenadeState> }
+export interface MatchState { provider?:{steamid?:string;timestamp?:number};map?:{name:string;phase:string;round:number;team_ct:{name:string;score:number};team_t:{name:string;score:number}};round?:{phase:string;win_team?:'CT'|'T';bomb?:string};player?:PlayerState;allplayers?:Record<string,PlayerState>;phase_countdowns?:{phase:string;phase_ends_in:string|number};bomb?:{state:string;countdown?:string;position?:string;player?:string};grenades?:Record<string,GrenadeState> }
 
 // Top-level blocks CS2 always sends whole. It *leaves out* a key that no longer applies instead of
 // clearing it: `round.win_team` and `round.bomb` disappear when the next round starts, and

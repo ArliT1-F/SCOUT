@@ -34,7 +34,7 @@ test('the 2% border slack clamps instead of dropping the dot',()=>{
 });
 
 test('positions and yaw are parsed defensively',()=>{
- assert.deepEqual(parsePoint('-1085, 1047, -165'),{x:-1085,y:1047});
+ assert.deepEqual(parsePoint('-1085, 1047, -165'),{x:-1085,y:1047,z:-165},'the height comes along: it decides the floor on Nuke and Vertigo');
  assert.deepEqual(parsePoint('3,4'),{x:3,y:4});
  assert.equal(parsePoint('84'),undefined,'a lone number is not a position');
  assert.equal(parsePoint(''),undefined);
