@@ -1557,3 +1557,51 @@ button.workspace:hover{border-color:var(--accent-deep);background:var(--bg-hover
 .eco-money{font-size:16px;font-weight:700}
 .eco-vs{align-self:center;font-style:normal;font-size:10px;letter-spacing:3px;color:var(--text-faint,#8b7a9c)}
 .eco-utility{display:flex;align-items:center;justify-content:center;gap:12px}
+/* HUD designs (theme.layout, Overlay Studio → HUD design). Only default positions move: a layer with
+   its own place (inline left/top from Overlay Studio or Arrange) keeps it in every design. */
+/* Arena: compact scoreboard top centre, rosters as rows of player cards along the bottom. */
+.hud[data-layout=arena] .hud-event,.hud[data-layout=arena] .hud-footer{display:none}
+.hud[data-layout=arena] .scoreboard{top:20px;left:50%;right:auto;width:980px;margin-left:-490px}
+.hud[data-layout=arena] .radar{top:20px;width:270px;height:270px}
+.hud[data-layout=arena] .killfeed{top:20px}
+.hud[data-layout=arena] .win-prob{top:112px}
+.hud[data-layout=arena] .round-history{top:186px;right:auto;left:50%;transform:translateX(-50%)}
+.hud[data-layout=arena] .roster{top:auto;bottom:18px;width:905px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.hud[data-layout=arena] .roster .roster-label{grid-column:1/-1;margin-bottom:0}
+.hud[data-layout=arena] .roster .player{margin-top:0;min-width:0}
+.hud[data-layout=arena] .lower-third{bottom:150px}
+.hud[data-layout=arena] .hud-banner.eco-banner{bottom:250px}
+/* Compact: smaller, tucked to the edges. */
+.hud[data-layout=compact] .hud-event{top:14px;font-size:15px}
+.hud[data-layout=compact] .scoreboard{top:44px;left:50%;right:auto;width:760px;margin-left:-380px;height:66px}
+.hud[data-layout=compact] .scoreboard strong{font-size:40px}
+.hud[data-layout=compact] .radar{top:44px;left:20px;width:220px;height:220px}
+.hud[data-layout=compact] .killfeed{top:44px;right:20px;width:380px;transform:scale(.88);transform-origin:top right}
+.hud[data-layout=compact] .win-prob{top:116px;width:420px;margin-left:-210px}
+.hud[data-layout=compact] .round-history{top:116px;right:20px;transform:scale(.85);transform-origin:top right}
+.hud[data-layout=compact] .roster{top:auto;bottom:20px;width:230px;transform:scale(.9);transform-origin:bottom left}
+.hud[data-layout=compact] .roster-0{left:20px}
+.hud[data-layout=compact] .roster-1{right:20px;transform-origin:bottom right}
+.hud[data-layout=compact] .lower-third{bottom:20px;transform:scale(.9);transform-origin:bottom center}
+.hud[data-layout=compact] .hud-footer{display:none}
+.hud[data-layout=compact] .hud-banner.eco-banner{bottom:118px;transform:translateX(-50%) scale(.88)}
+/* Overlay Studio: the design picker */
+.hud-layout-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:10px 0 22px}
+.hud-layout-card{display:flex;flex-direction:column;gap:6px;text-align:left;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg-soft);color:var(--text);font:inherit;cursor:pointer}
+.hud-layout-card.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.hud-layout-card b{font-size:13px}
+.hud-layout-card small{font-size:10px;color:var(--text-faint);line-height:1.5}
+.hud-layout-thumb{position:relative;display:block;aspect-ratio:16/9;border-radius:4px;background:#0d0b11;border:1px solid var(--line-soft);overflow:hidden}
+.hud-layout-thumb i{position:absolute;background:var(--accent-deep);border-radius:1px}
+.thumb-classic .t-score{left:4%;right:4%;top:7%;height:9%}
+.thumb-classic .t-r0{left:4%;top:42%;width:15%;height:44%}.thumb-classic .t-r1{right:4%;top:42%;width:15%;height:44%}
+.thumb-classic .t-radar{left:4%;top:19%;width:15%;height:19%;background:var(--line)}
+.thumb-arena .t-score{left:25%;right:25%;top:4%;height:9%}
+.thumb-arena .t-r0{left:3%;bottom:4%;width:45%;height:13%}.thumb-arena .t-r1{right:3%;bottom:4%;width:45%;height:13%}
+.thumb-arena .t-radar{left:3%;top:4%;width:14%;height:24%;background:var(--line)}
+.thumb-compact .t-score{left:31%;right:31%;top:7%;height:7%}
+.thumb-compact .t-r0{left:2%;bottom:4%;width:11%;height:34%}.thumb-compact .t-r1{right:2%;bottom:4%;width:11%;height:34%}
+.thumb-compact .t-radar{left:2%;top:7%;width:11%;height:20%;background:var(--line)}
+.hud[data-layout=arena] .roster .player{font-size:.92em}
+.hud[data-layout=arena] .roster .player *{white-space:nowrap}
+.hud[data-layout=compact] .radar{top:72px}

@@ -31,7 +31,15 @@ const themeFields={
  glow:z.boolean().optional().default(true),
  grid:z.boolean().optional().default(true),
  motion:z.enum(['cinematic','subtle','off']).optional().default('cinematic'),
+ // The HUD design: where the elements sit by default (src/style.css, .hud[data-layout]). A layer the
+ // operator placed by hand keeps its place in every design.
+ layout:z.enum(['classic','arena','compact']).optional().default('classic'),
 };
+export const HUD_LAYOUTS=[
+ {id:'classic',name:'Classic',description:'Rosters down both sides, the full-width scoreboard on top. The original SCOUT HUD.'},
+ {id:'arena',name:'Arena',description:'A compact scoreboard top centre and both rosters as rows of player cards along the bottom, like a tournament main stage.'},
+ {id:'compact',name:'Compact',description:'Everything smaller and tucked to the edges, for the most game on screen.'},
+] as const;
 export const overlayThemeSchema=z.object(themeFields).strip();
 export type OverlayTheme=z.infer<typeof overlayThemeSchema>;
 export const DEFAULT_THEME:OverlayTheme=overlayThemeSchema.parse({});

@@ -1,6 +1,6 @@
 import React,{useMemo,useState} from 'react';
 import {ArrowDown,ArrowUp,Eye,EyeOff,Layers3,Palette,Plus,Save,Trash2} from 'lucide-react';
-import {createWidget,DEFAULT_WIDGETS,OVERLAY_WIDGET_KINDS,THEME_PRESETS,type OverlayConfig,type OverlayTheme,type OverlayWidget,type OverlayWidgetKind} from '../server/overlay';
+import {createWidget,DEFAULT_WIDGETS,HUD_LAYOUTS,OVERLAY_WIDGET_KINDS,THEME_PRESETS,type OverlayConfig,type OverlayTheme,type OverlayWidget,type OverlayWidgetKind} from '../server/overlay';
 import {SCENE_IDS,SCENE_TITLES} from '../server/controls';
 import {ImageUpload} from './admin';
 
@@ -37,7 +37,7 @@ export function OverlayStudio({value,onChange,onSave,onDiscard,dirty,busy,onNoti
  function removeLayer(id:string){const next=value.widgets.filter(widget=>widget.id!==id);onChange({...value,widgets:next});if(selected===id)setSelected(next[0]?.id||'')}
  function moveLayer(id:string,delta:number){const target=value.widgets.find(widget=>widget.id===id);if(!target)return;patchWidget(id,{zIndex:Math.max(-100,Math.min(1000,target.zIndex+delta*5))})}
  function setScene(id:string,sceneId:typeof SCENE_IDS[number],checked:boolean){const target=value.widgets.find(widget=>widget.id===id);if(!target)return;const set=new Set(target.showOn);checked?set.add(sceneId):set.delete(sceneId);patchWidget(id,{showOn:[...set]})}
- function applyTheme(theme:OverlayTheme){patchTheme({...theme});}
+ function applyTheme(theme:OverlayTheme){patchTheme({...theme,layout:value.theme.layout});}
  function savePreset(){
   const name=presetName.trim()||window.prompt('Name this broadcast theme')?.trim();if(!name)return;
   const id=`theme_${name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,32)}_${Date.now().toString(36)}`;
@@ -45,7 +45,7 @@ export function OverlayStudio({value,onChange,onSave,onDiscard,dirty,busy,onNoti
   if(value.presets.length>=20){onNotice?.('Remove a saved theme before adding another (maximum 20).');return}
   onChange({...value,theme:nextPreset.theme,presets:[...value.presets,nextPreset]});setPresetName('');onNotice?.(`Saved “${name}” as a reusable theme.`);
  }
- function applySaved(id:string){const preset=value.presets.find(item=>item.id===id);if(preset)patchTheme({...preset.theme})}
+ function applySaved(id:string){const preset=value.presets.find(item=>item.id===id);if(preset)patchTheme({...preset.theme,layout:value.theme.layout})}
  return <section className="panel overlay-studio">
   <div className="overlay-studio-head">
    <div><div className="section-label">BROADCAST DESIGN SYSTEM · VERSION {value.version}</div><h2>Overlay Studio</h2><p>Build a deliberate on-air package: tune the visual identity, manage every live HUD layer, and add your own branded graphics. Changes stay in preview until saved.</p></div>
@@ -81,6 +81,11 @@ export function OverlayStudio({value,onChange,onSave,onDiscard,dirty,busy,onNoti
    </div>
   </div>:<div className="studio-theme-workspace">
    <div className="theme-topline"><div><small>ACTIVE BROADCAST IDENTITY</small><b>{value.theme.name}</b><span>Theme tokens update the real HUD and every full-screen broadcast scene.</span></div><label className="studio-field theme-name"><span>PACKAGE NAME</span><input maxLength={48} value={value.theme.name} onChange={event=>patchTheme({name:event.target.value,preset:'custom'})}/></label></div>
+   <h3 className="studio-section-title">HUD design <small>Where everything sits. Layers you placed by hand keep their place in every design.</small></h3>
+   <div className="hud-layout-grid">{HUD_LAYOUTS.map(layout=><button key={layout.id} type="button" className={'hud-layout-card'+(value.theme.layout===layout.id?' active':'')} aria-pressed={value.theme.layout===layout.id} onClick={()=>patchTheme({layout:layout.id})}>
+    <span className={'hud-layout-thumb thumb-'+layout.id}><i className="t-score"/><i className="t-r0"/><i className="t-r1"/><i className="t-radar"/></span>
+    <b>{layout.name}</b><small>{layout.description}</small>
+   </button>)}</div>
    <h3 className="studio-section-title">Art-directed starting points <small>Choose a full system, then refine every token below</small></h3>
    <div className="theme-preset-grid">{[...THEME_PRESETS,...value.presets.map(item=>item.theme)].map(theme=><button key={theme.preset} className={'theme-preset-card'+(theme.preset===value.theme.preset?' active':'')} onClick={()=>theme.preset.startsWith('theme_')?applySaved(theme.preset):applyTheme(theme)}>
     <span className="theme-swatch" style={{background:theme.panel,borderColor:theme.line}}><i style={{background:theme.accent}}/><i style={{background:theme.accentBright}}/><i style={{background:theme.gold}}/><b style={{background:theme.panelAlt,borderColor:theme.line}}/></span><span><b>{theme.name}</b><small>{theme.treatment.toUpperCase()} · {theme.density.toUpperCase()}</small></span>{value.presets.some(item=>item.id===theme.preset)&&<i className="theme-saved-mark">SAVED</i>}</button>)}</div>
