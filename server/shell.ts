@@ -172,6 +172,8 @@ export class ShellControl {
  private report:ShellReport|null=null;
  private lastSeenAt:number|null=null;
  private commands:ShellCommand[]=[];
+ /** A verified update installer for the shell to run (server/updates.ts), delivered once. */
+ private installer:string|null=null;
  constructor(private file=path.join('config','shell.json'),private now:()=>number=Date.now){}
 
  async load(){
@@ -218,6 +220,8 @@ export class ShellControl {
 
  /** A one-shot instruction for the shell, delivered with its next check-in. */
  queue(command:ShellCommand){if(!this.commands.includes(command)) this.commands.push(command)}
+ /** Asks the desktop app to run this (already verified) installer silently and quit. */
+ queueInstall(file:string){this.installer=file}
 
  /**
   * The shell's check-in. Returns the reply body and whether anything the app shows has changed
@@ -250,7 +254,8 @@ export class ShellControl {
   this.report=report;
   this.lastSeenAt=this.now();
   const commands=this.commands.splice(0);
-  return {reply:shellReply(this.settings,this.revision,commands),changed,actions:actions||[]};
+  const installer=this.installer;this.installer=null;
+  return {reply:shellReply(this.settings,this.revision,commands,installer),changed,actions:actions||[]};
  }
 }
 
@@ -258,7 +263,7 @@ export class ShellControl {
  * The reply the shell parses (scout-shell-core's `remote` module): one `key=value` per line, so the
  * shell needs no JSON parser for it. Hotkeys are blank when they are switched off.
  */
-export function shellReply(settings:ShellSettings,revision:number,commands:ShellCommand[]=[]):string {
+export function shellReply(settings:ShellSettings,revision:number,commands:ShellCommand[]=[],installer:string|null=null):string {
  const key=(value:string)=>settings.hotkeysEnabled?value:'';
  return [
   `revision=${revision}`,
@@ -273,5 +278,7 @@ export function shellReply(settings:ShellSettings,revision:number,commands:Shell
   `autozoom_hotkey=${key(settings.autozoomHotkey)}`,
   ...(settings.radarRect?[`radar_rect=${settings.radarRect.x},${settings.radarRect.y},${settings.radarRect.width},${settings.radarRect.height}`]:[]),
   ...commands.map(command=>`command=${command}`),
+  // A path is one line: a newline in it would be a second key, so it is refused rather than sent.
+  ...(installer&&!/[\r\n]/.test(installer)?[`update_installer=${installer}`,'command=install-update']:[]),
  ].join('\n')+'\n';
 }

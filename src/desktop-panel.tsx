@@ -2,6 +2,8 @@ import React, {useEffect, useState} from 'react';
 import {Keyboard, MonitorUp, Power, RefreshCw, ScreenShare, ScreenShareOff} from 'lucide-react';
 import {apiFetch} from './session';
 import type {ShellSettings, ShellView, HotkeyName} from '../server/shell';
+import type {UpdateView} from '../server/updates';
+import {Download} from 'lucide-react';
 
 // The desktop app's switches (server/shell.ts). The Windows app checks in with the host once a second
 // and follows what is set here: the overlay on/off, its global shortcuts, and one-shot commands. The
@@ -108,7 +110,7 @@ function HotkeyField({label,hint,value,report,disabled,onChange}:{label:string;h
  </div>;
 }
 
-export function DesktopPanel({shell,canControl,isOwner,onNotice}:{shell?:ShellView;canControl:boolean;isOwner:boolean;onNotice:Notice}){
+export function DesktopPanel({shell,updates,canControl,isOwner,onNotice}:{shell?:ShellView;updates?:UpdateView;canControl:boolean;isOwner:boolean;onNotice:Notice}){
  const {busy,save,command}=useShellActions(onNotice);
  const settings=shell?.settings;
  const report=shell?.report;
@@ -161,6 +163,9 @@ export function DesktopPanel({shell,canControl,isOwner,onNotice}:{shell?:ShellVi
    </div>
    <p className="desktop-hint">The same radar in OBS or a browser: <a href="/radar" target="_blank" rel="noreferrer"><code>{location.origin}/radar</code></a> (add <code>?bg=transparent</code> for OBS). Its look — autozoom, advisories, slot numbers, floors — is set under <b>Map radars</b>.</p>
 
+   <UpdatesSection updates={updates} isOwner={isOwner} shellRunning={connected} onNotice={onNotice}/>
+   <ReportsSection isOwner={isOwner} onNotice={onNotice}/>
+
    <div className="section-label">APP</div>
    <div className="toggle-row">
     <div><b>Keep running in the system tray when the window is closed</b><small>{settings?.closeToTray===false?'Closing the window quits SCOUT, the overlay and the host it started.':'Closing the window hides it; the overlay keeps running. Click the SCOUT tray icon to open it again, or right-click it → Quit SCOUT.'}</small></div>
@@ -174,4 +179,70 @@ export function DesktopPanel({shell,canControl,isOwner,onNotice}:{shell?:ShellVi
    <p className="desktop-hint">Quitting SCOUT also stops the host it started, so OBS browser sources pointing at it go blank. The tray icon's menu has Open SCOUT, the overlay switch and Quit SCOUT.</p>
   </div>
  </section>;
+}
+
+const megabytes=(bytes:number)=>(bytes/1048576).toFixed(1)+' MB';
+/** Updates from the SCOUT website's release channel (server/updates.ts). */
+function UpdatesSection({updates,isOwner,shellRunning,onNotice}:{updates?:UpdateView;isOwner:boolean;shellRunning:boolean;onNotice:Notice}){
+ const [busy,setBusy]=useState('');
+ if(!updates) return null;
+ async function post(path:string,done:string,method='POST',body?:unknown){
+  setBusy(path);
+  try{
+   const res=await apiFetch(path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+   const payload=await res.json().catch(()=>({}));
+   if(!res.ok) throw Error(payload.error||payload.download?.error||'That did not work.');
+   onNotice(done);
+  }catch(reason:any){onNotice(reason.message||'That did not work.')}
+  finally{setBusy('')}
+ }
+ const latest=updates.latest, download=updates.download;
+ const ready=download.state==='ready'&&download.version===latest?.version;
+ const checked=updates.lastCheckedAt?new Date(updates.lastCheckedAt).toLocaleString():'not yet';
+ return <>
+  <div className="section-label">UPDATES</div>
+  <div className={'update-card'+(updates.available?' available':'')}>
+   <div>
+    <b>{updates.available?`SCOUT ${latest!.version} is available`:'SCOUT is up to date'}</b>
+    <small>This is version {updates.current}. Last checked {checked}.{updates.error?` ${updates.error}`:''}</small>
+    {updates.available&&latest?.notes&&<p className="update-notes">{latest.notes}</p>}
+    {download.state==='downloading'&&<div className="update-progress"><i style={{width:download.total?`${Math.min(100,download.received/download.total*100)}%`:'40%'}}/><span>{megabytes(download.received)}{download.total?` of ${megabytes(download.total)}`:''}</span></div>}
+    {download.state==='failed'&&<p className="update-error">{download.error}</p>}
+    {updates.available&&!latest?.sha256&&<p className="update-error">This release has no checksum, so SCOUT will not install it by itself. <a href={latest!.url} target="_blank" rel="noreferrer">Download it from the website</a>.</p>}
+   </div>
+   <div className="update-actions">
+    <button className="button" disabled={!isOwner||updates.checking||!!busy} onClick={()=>void post('/api/updates/check','Checked for updates')}>{updates.checking?'Checking…':'Check now'}</button>
+    {updates.available&&latest?.sha256&&!ready&&<button className="button primary" disabled={!isOwner||download.state==='downloading'||!!busy} onClick={()=>void post('/api/updates/download','Update downloaded and verified')}><Download size={15}/>{download.state==='downloading'?'Downloading…':'Download & verify'}</button>}
+    {ready&&<button className="button primary" disabled={!isOwner||!shellRunning||!!busy} title={shellRunning?'SCOUT closes, installs the update and starts again':'The desktop app installs updates; it is not running'} onClick={()=>{if(window.confirm(`Install SCOUT ${latest!.version} now? SCOUT closes for about a minute — the overlay and OBS sources go blank until it is back.`)) void post('/api/updates/install','Installing — SCOUT restarts in a moment')}}>Install &amp; restart</button>}
+   </div>
+  </div>
+  <div className="toggle-row">
+   <div><b>Check for updates automatically</b><small>Every 6 hours, from {new URL(updates.source).host}. Nothing about this venue is sent; installing always waits for you.</small></div>
+   <button disabled={!isOwner||!!busy} aria-label="Check for updates automatically" aria-pressed={updates.autoCheck} className={'toggle '+(updates.autoCheck?'enabled':'')} onClick={()=>void post('/api/updates/settings',updates.autoCheck?'Automatic update checks off':'Automatic update checks on','PUT',{autoCheck:!updates.autoCheck})}><i/></button>
+  </div>
+ </>;
+}
+
+/** Opt-in error reports (server/reports.ts). */
+function ReportsSection({isOwner,onNotice}:{isOwner:boolean;onNotice:Notice}){
+ const [view,setView]=useState<{enabled:boolean;endpoint:string;pending:number;lastSentAt:number|null;lastError:string|null}|null>(null);
+ const [busy,setBusy]=useState(false);
+ useEffect(()=>{let stop=false;const load=()=>apiFetch('/api/reports/settings').then(res=>res.ok?res.json():null).then(body=>{if(!stop&&body) setView(body)}).catch(()=>{});load();const timer=setInterval(load,15000);return()=>{stop=true;clearInterval(timer)}},[]);
+ if(!view) return null;
+ async function toggle(){
+  setBusy(true);
+  try{
+   const res=await apiFetch('/api/reports/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:!view!.enabled})});
+   const body=await res.json().catch(()=>({}));
+   if(!res.ok) throw Error(body.error||'Could not change error reports');
+   setView(body);onNotice(body.enabled?'Error reports on':'Error reports off');
+  }catch(reason:any){onNotice(reason.message)}finally{setBusy(false)}
+ }
+ return <>
+  <div className="section-label">ERROR REPORTS</div>
+  <div className="toggle-row">
+   <div><b>Send error reports to SCOUT</b><small>{view.enabled?`On. Errors from the host, the panel and the overlay pages go to ${new URL(view.endpoint).host}${view.lastSentAt?` — last sent ${new Date(view.lastSentAt).toLocaleString()}`:''}.${view.lastError?` Last attempt failed: ${view.lastError}`:''}`:'Off. When on, the SCOUT version, the error and where it happened are sent so problems get fixed. Never tokens, user names, e-mail or IP addresses, or match data.'}</small></div>
+   <button disabled={!isOwner||busy} aria-label="Send error reports to SCOUT" aria-pressed={view.enabled} className={'toggle '+(view.enabled?'enabled':'')} onClick={()=>void toggle()}><i/></button>
+  </div>
+ </>;
 }

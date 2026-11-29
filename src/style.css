@@ -1621,3 +1621,14 @@ button.workspace:hover{border-color:var(--accent-deep);background:var(--bg-hover
 .radar .nade{width:calc(var(--marker,8px) * .6);height:calc(var(--marker,8px) * .6);margin:calc(var(--marker,8px) * -.3) 0 0 calc(var(--marker,8px) * -.3);box-shadow:0 0 0 1px var(--theme-panel-solid,#100b16)}
 .radar .nade-smoke.deployed{width:calc(var(--marker,8px) * 2.4);height:calc(var(--marker,8px) * 2.4);margin:calc(var(--marker,8px) * -1.2) 0 0 calc(var(--marker,8px) * -1.2);border-width:1px}
 .radar .nade-fire.deployed{width:calc(var(--marker,8px) * 2);height:calc(var(--marker,8px) * 2);margin:calc(var(--marker,8px) * -1) 0 0 calc(var(--marker,8px) * -1);border-width:1px}
+/* Desktop app → Updates */
+.update-card{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-top:10px;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--bg-soft)}
+.update-card.available{border-color:var(--accent-deep)}
+.update-card b{font-size:13px;display:block}
+.update-card small{font-size:10px;color:var(--text-faint);display:block;margin-top:4px;line-height:1.5}
+.update-notes{margin:8px 0 0;font-size:11px;color:var(--text-dim);line-height:1.6}
+.update-error{margin:8px 0 0;font-size:11px;color:var(--bad)}
+.update-progress{position:relative;margin-top:10px;height:18px;border-radius:4px;background:var(--bg);overflow:hidden}
+.update-progress i{position:absolute;inset:0 auto 0 0;background:var(--accent-deep);transition:width .4s}
+.update-progress span{position:relative;font-size:10px;line-height:18px;padding-left:8px}
+.update-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}

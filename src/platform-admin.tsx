@@ -1,7 +1,7 @@
 import {NumberInput} from './number-input';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {DEFAULT_MAP_ROTATION} from './map-rotation';
-import {Activity,ArrowDownToLine,ArrowRight,ArrowUpRight,Check,ChevronLeft,ChevronRight,Clock3,LayoutDashboard,Loader2,Mail,Pause,Play,Plus,RefreshCw,Search,Settings2,Shield,Trash2,Trophy,Users,X} from 'lucide-react';
+import {Activity,ArrowDownToLine,ArrowRight,ArrowUpRight,Check,ChevronLeft,ChevronRight,Clock3,LayoutDashboard,Loader2,Mail,Pause,Play,Plus,RefreshCw,Search,Settings2,Shield,Trash2,Trophy,Users,X,Bug} from 'lucide-react';
 import {ScoutBrand} from './logo';
 import type {ApplicationReviewView} from '../server/beta';
 import type {PlatformSettings,PlatformStore} from '../server/platform';
@@ -12,8 +12,8 @@ async function api(path:string,init:RequestInit={}){
  return {res,body:await res.json().catch(()=>({}) as any)};
 }
 type Summary=ReturnType<PlatformStore['adminSummary']>;
-type DeskTab='overview'|'applications'|'users'|'activity'|'settings';
-const tabs=[{id:'overview',label:'Overview',icon:LayoutDashboard},{id:'applications',label:'Applications',icon:Mail},{id:'users',label:'Users & tournaments',icon:Users},{id:'activity',label:'Match activity',icon:Activity},{id:'settings',label:'Platform settings',icon:Settings2}] as const;
+type DeskTab='overview'|'applications'|'users'|'activity'|'reports'|'settings';
+const tabs=[{id:'overview',label:'Overview',icon:LayoutDashboard},{id:'applications',label:'Applications',icon:Mail},{id:'users',label:'Users & tournaments',icon:Users},{id:'activity',label:'Match activity',icon:Activity},{id:'reports',label:'Error reports',icon:Bug},{id:'settings',label:'Platform settings',icon:Settings2}] as const;
 const number=(n:number)=>n.toLocaleString();
 const date=(at?:number|null)=>at?new Date(at).toLocaleString():'Not yet';
 
@@ -95,7 +95,7 @@ export function PlatformAdminPage(){
  return <div className="owner-desk">
   <aside className="desk-sidebar"><a href="/welcome" className="desk-brand" aria-label="SCOUT home"><ScoutBrand size={30}/></a><div className="desk-workspace"><span><Shield size={17}/></span><div><b>Owner workspace</b><small>SCOUT PLATFORM</small></div><span className="desk-dot"/></div><p className="desk-nav-label">MANAGEMENT</p><nav aria-label="Owner navigation">{tabs.map(item=><button key={item.id} aria-current={tab===item.id?'page':undefined} onClick={()=>setTab(item.id)}><item.icon size={18}/><span>{item.label}</span>{item.id==='applications'&&pending>0&&<b className="desk-nav-count">{pending}</b>}{item.id==='settings'&&dirty&&<i className="desk-dot amber"/>}</button>)}</nav><div className="desk-sidebar-bottom"><div className="desk-private"><Shield size={17}/><div><b>Private by design</b><p>Owner-only controls.<br/>Your broadcast stays yours.</p></div></div><a href="/profile"><span className="desk-avatar">SO</span><span><b>SCOUT owner</b><small>View your profile</small></span><ArrowUpRight size={16}/></a></div></aside>
   <div className="desk-body"><header className="desk-topbar"><span>Workspace <ChevronRight size={13}/> <b>{tabs.find(t=>t.id===tab)?.label}</b></span><div><span className="desk-access"><Shield size={12}/>Owner access</span><a href="/welcome">View website <ArrowUpRight size={14}/></a></div></header>
-   <main className="desk-main" id="desk-main"><div className="desk-page-head"><div><span className="desk-eyebrow">SCOUT CONTROL CENTER</span><h1>{tab==='overview'?'A clear view of your platform.':tabs.find(t=>t.id===tab)?.label}</h1><p>{({overview:'Your community, your broadcasts, and everything in between.',applications:'Build your community. Review access and keep invitations moving.',users:'The organisers bringing their broadcasts to life.',activity:'A closer look at the events behind your platform totals.',settings:'Fine-tune access, map availability and the host experience.'})[tab]}</p></div><div className="desk-head-actions"><button className="desk-icon-button" aria-label={auto?'Pause automatic refresh':'Resume automatic refresh'} title={auto?'Pause automatic refresh':'Resume automatic refresh'} onClick={()=>setAuto(!auto)}>{auto?<Pause size={15}/>:<Play size={15}/>}</button><button className="desk-button" disabled={refreshing} onClick={()=>void load()}><RefreshCw size={14} className={refreshing?'spin':''}/>Refresh</button></div></div>
+   <main className="desk-main" id="desk-main"><div className="desk-page-head"><div><span className="desk-eyebrow">SCOUT CONTROL CENTER</span><h1>{tab==='overview'?'A clear view of your platform.':tabs.find(t=>t.id===tab)?.label}</h1><p>{({overview:'Your community, your broadcasts, and everything in between.',applications:'Build your community. Review access and keep invitations moving.',users:'The organisers bringing their broadcasts to life.',activity:'A closer look at the events behind your platform totals.',reports:'What went wrong at venues that switched error reports on.',settings:'Fine-tune access, map availability and the host experience.'})[tab]}</p></div><div className="desk-head-actions"><button className="desk-icon-button" aria-label={auto?'Pause automatic refresh':'Resume automatic refresh'} title={auto?'Pause automatic refresh':'Resume automatic refresh'} onClick={()=>setAuto(!auto)}>{auto?<Pause size={15}/>:<Play size={15}/>}</button><button className="desk-button" disabled={refreshing} onClick={()=>void load()}><RefreshCw size={14} className={refreshing?'spin':''}/>Refresh</button></div></div>
    <div className="desk-sync"><span className={'desk-dot '+(!auto?'amber':'')}/>{auto?'Auto-refresh every 15 seconds':'Auto-refresh paused'}<span>·</span><span>Last updated {updated?new Date(updated).toLocaleTimeString():'—'}</span></div>
    {(loadError||reviewError||actionError)&&<div className="desk-alert error" role="alert">{[loadError,reviewError,actionError].filter(Boolean).join(' ')}<button onClick={()=>void load()}>Retry refresh</button></div>}
    {notice&&<div className="desk-alert" role="status"><Check size={17}/><span>{notice}</span><button aria-label="Dismiss notification" onClick={()=>setNotice('')}><X size={16}/></button></div>}
@@ -109,6 +109,7 @@ export function PlatformAdminPage(){
    {tab==='applications'&&!(reviewError&&!review.applications.length)&&<Applications review={review} busy={busy} onAction={action}/>}
    {tab==='users'&&<Members users={data.users}/>}
    {tab==='activity'&&<ActivityLog logs={data.recentLogs}/>}
+   {tab==='reports'&&<ErrorReports/>}
    {tab==='settings'&&<section className="desk-panel desk-settings"><PanelHead title="Platform settings" subtitle={`Configuration v${settings.version} · Last saved ${date(settings.updatedAt)}`} icon={Settings2}/><fieldset disabled={busy==='settings'}><div className="desk-settings-section"><h3>Access & community</h3><p>Decide who can join and what they see while waiting.</p><SettingToggle label="Accept beta applications" description="When paused, new applications are refused. Existing accounts keep working." value={settings.applicationsOpen} onChange={v=>edit({applicationsOpen:v})}/><label className="desk-field">Applicant review note<textarea maxLength={400} rows={3} value={settings.reviewNote} onChange={e=>edit({reviewNote:e.target.value})}/><small>Shown to applicants · {settings.reviewNote.length}/400</small></label><label className="desk-field">Authorized beta reviewers<textarea rows={3} value={reviewerText} placeholder="reviewer@organisation.gg" onChange={e=>{setReviewerText(e.target.value);edit({betaReviewers:e.target.value.split(/[;,\n]/).map(v=>v.trim()).filter(Boolean)})}}/><small>Separate email addresses with commas. Reviewers can approve, reject and resend invitations, but cannot change settings.</small></label></div><div className="desk-settings-section"><h3>Host experience</h3><p>Changes reach online linked hosts within 15 seconds. Offline hosts keep their last settings.</p><label className="desk-field">Maximum tournaments per user<NumberInput min={1} max={25} step={1} value={settings.maxTournamentsPerUser} onValue={value=>edit({maxTournamentsPerUser:Math.max(1,Math.min(25,Math.round(value||1)))})}/><small>Between 1 and 25 tournaments per organiser.</small></label><SettingToggle label="Publish platform statistics" description="Show aggregate broadcast totals publicly on /welcome. Individual user data stays private." value={settings.publicStatsEnabled} onChange={v=>edit({publicStatsEnabled:v})}/><h4>Available map rotation</h4><p>Select at least one map. Existing match series are not changed.</p><div className="desk-maps">{Array.from(new Set([...DEFAULT_MAP_ROTATION,...settings.mapRotation])).map(name=><label key={name} className={settings.mapRotation.includes(name)?'selected':''}><input type="checkbox" checked={settings.mapRotation.includes(name)} onChange={e=>edit({mapRotation:e.target.checked?[...settings.mapRotation,name]:settings.mapRotation.filter(m=>m!==name)})}/>{name.replace('de_','')}<Check size={14}/></label>)}</div></div></fieldset><div className="desk-save-bar"><div><span className={'desk-dot '+(dirty?'amber':'')}/>{dirty?'You have unsaved changes':'All changes saved'}</div><button className="desk-button" disabled={!dirty||!!busy} onClick={()=>{setSettings(data.settings);setReviewerText(data.settings.betaReviewers.join(', '));changeDirty(false)}}>Discard</button><button className="desk-button primary" disabled={!dirty||!!busy||!settings.mapRotation.length||!Number.isInteger(settings.maxTournamentsPerUser)||settings.maxTournamentsPerUser<1||settings.maxTournamentsPerUser>25} onClick={()=>void saveSettings()}>{busy==='settings'?<Loader2 className="spin" size={15}/>:<Check size={15}/>}Save & push to hosts</button></div></section>}
    <footer className="desk-footer"><ScoutBrand size={16} suffix={false}/><span>Made for the people behind the broadcast.</span><span>Private owner workspace <Shield size={12}/></span></footer>
    </main>
@@ -168,4 +169,26 @@ export function PublicStats(){
  },[]);
  if(!stats) return null;
  return <section className="site-card"><h3>Live on SCOUT so far</h3><div className="feed-counters">{[['Kills',stats.totals.kills],['Headshots',stats.totals.headshots],['Grenades exploded',stats.totals.grenades],['Rounds',stats.totals.rounds],['Matches',stats.totals.matches]].map(([l,v]:any)=><div className="feed-counter" key={l}><b>{v}</b><small>{String(l).toUpperCase()}</small></div>)}</div></section>;
+}
+
+// Opt-in error reports from venue hosts (server/reports.ts): newest first, grouped by message.
+function ErrorReports(){
+ const [reports,setReports]=useState<any[]|null>(null),[error,setError]=useState('');
+ useEffect(()=>{let stop=false;const load=()=>fetch('/api/reports',{credentials:'same-origin'}).then(async res=>{const body=await res.json().catch(()=>({}));if(stop)return;if(!res.ok){setError(body.error||'Could not load error reports.');return}setError('');setReports(body.reports||[])}).catch(()=>{if(!stop)setError('Could not load error reports.')});load();const timer=setInterval(load,30000);return()=>{stop=true;clearInterval(timer)}},[]);
+ const groups=new Map<string,{message:string;source:string;stack:string;count:number;versions:Set<string>;platforms:Set<string>;lastAt:number}>();
+ for(const report of reports||[]){
+  const key=report.source+'|'+report.message;
+  const group=groups.get(key)||{message:report.message,source:report.source,stack:report.stack,count:0,versions:new Set<string>(),platforms:new Set<string>(),lastAt:0};
+  group.count+=report.count||1;group.versions.add(report.version);group.platforms.add(report.platform);group.lastAt=Math.max(group.lastAt,report.lastAt||report.receivedAt||0);
+  groups.set(key,group);
+ }
+ const list=[...groups.values()].sort((a,b)=>b.lastAt-a.lastAt);
+ return <section className="desk-panel"><PanelHead title="Error reports" subtitle={reports?`${list.length} distinct problem${list.length===1?'':'s'} · from venue hosts that opted in`:'Loading…'} icon={Bug}/>
+  {error&&<div className="desk-alert error" role="alert">{error}</div>}
+  {reports&&!list.length&&<Empty title="Nothing reported" detail="Venue hosts send reports only when their owner switches them on in Desktop app → Error reports."/>}
+  {list.length>0&&<div className="desk-reports">{list.map(group=><details className="desk-report" key={group.source+group.message}>
+   <summary><Badge tone={group.source==='host'?'amber':'muted'}>{group.source}</Badge><b>{group.message}</b><span>{group.count}× · v{[...group.versions].join(', v')} · {[...group.platforms].join(', ')} · {new Date(group.lastAt).toLocaleString()}</span></summary>
+   {group.stack&&<pre>{group.stack}</pre>}
+  </details>)}</div>}
+ </section>;
 }

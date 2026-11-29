@@ -41,6 +41,9 @@ import {supabaseConfiguration} from './supabase-store.js';
 import {forwardAsyncErrors} from './async-routes.js';
 import {Logbook,mask} from './logbook.js';
 import {HighlightTracker} from './insights.js';
+import {ErrorReporter,ReportInbox,reportSchema,scrub,type ReportSource} from './reports.js';
+import {writeFileSync} from 'node:fs';
+import {UpdateManager,DEFAULT_UPDATE_URL} from './updates.js';
 import {ShellControl,ShellSettingsError,SHELL_COMMANDS,type ShellCommand} from './shell.js';
 // The host log the app's Host log panel shows (server/logbook.ts). Captured before anything else runs,
 // so start-up lines are in it too; every secret the host knows is masked before a line is kept.
@@ -56,7 +59,13 @@ const surface=surfaceFromEnv();
 // (server/async-routes.ts), and a stray rejection elsewhere (a fire-and-forget OBS call, a timer) is
 // logged instead of exiting the process, which is Node's default.
 const app=forwardAsyncErrors(express());
-process.on('unhandledRejection',reason=>console.error('[host] unhandled promise rejection — the host keeps running:',reason instanceof Error?reason.stack||reason.message:String(reason)));
+// Error reports (server/reports.ts): off until the owner switches them on. `reportError` is replaced
+// once the reporter exists; anything earlier is only logged.
+let reportError:(source:ReportSource,error:unknown)=>void=()=>{};
+const reportSecrets=()=>[...SECRET_ENV.map(name=>String(process.env[name]||'')),...extraSecrets.map(read=>{try{return read()}catch{return ''}})];
+process.on('unhandledRejection',reason=>{console.error('[host] unhandled promise rejection — the host keeps running:',reason instanceof Error?reason.stack||reason.message:String(reason));reportError('host',reason)});
+// The process ends right after an uncaught exception, so it is written down now and sent on the next start.
+process.on('uncaughtExceptionMonitor',error=>{try{writeFileSync('config/last-crash.json',JSON.stringify({message:scrub(String(error?.message||error),reportSecrets()),stack:scrub(String(error?.stack||''),reportSecrets()),at:Date.now()}))}catch{}});
 // Route matching is exact, including path case; configure before the first middleware initializes Express's router.
 app.set('case sensitive routing',true);
 // Behind a reverse proxy (Render, nginx, a tunnel) every visitor arrives from the proxy's own address,
@@ -312,6 +321,9 @@ function isProtected(req:express.Request){
  if(routePath==='/api/session') return false;
  // The desktop shell's check-in has its own gate (loopback socket, no browser Origin): see the route.
  if(routePath==='/api/shell/heartbeat') return false;
+ // Error reports: browser errors from this host's own pages (outputs have no session), and the
+ // website's inbox for reports from venue hosts. Both carry their own checks and limits.
+ if(routePath==='/api/errors'||routePath==='/api/reports') return false;
  // The closed beta's public doors (server/beta.ts). An applicant has no panel authority by
  // definition, and an account session is its own credential — on a hosted deployment there is no
  // panel session at all. These routes carry their own same-origin check and their own throttles.
@@ -472,6 +484,14 @@ app.get('/api/beta/license',async(req,res)=>{
  res.json(view);
 });
 // Machine-readable liveness for a supervisor: no panel session, no match data, no secrets.
+// The release channel installed apps update from (server/updates.ts). Public: it names a version and a
+// download address the /download folder already serves, plus the installer's SHA-256.
+app.get('/api/updates/latest',(req,res)=>{
+ const latest=releases.latest();
+ if(!latest){res.status(404).json({error:'No release has been published yet.'});return}
+ res.set('Cache-Control','no-store');
+ res.json({release:{version:latest.version,url:latest.url,notes:latest.notes,sha256:latest.sha256??null,sizeBytes:latest.sizeBytes,publishedAt:latest.publishedAt}});
+});
 app.get(['/healthz','/api/healthz'],(_req,res)=>{
  const gsi=feed.snapshot();
  const age=gsi.lastPacketAt?Date.now()-gsi.lastPacketAt:null;
@@ -498,7 +518,10 @@ server.on('upgrade',(req,socket,head)=>{
  }
  wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));
 });
-function snapshot(session?:PanelSessionView){const active=archives.active;return {state:store.state,lastSeen:store.lastSeen,revision:store.revision,serverTime:Date.now(),config,controls,layout,overlay,lease:lease.view(session?.principalId||undefined),recording:recorder.status,archive:active?{id:active.id,name:active.name,startedAt:active.startedAt,eventCount:active.events.length}:null,gsi:feed.snapshot(),events:events.snapshot(),highlights:highlights.recent(),sides:store.revision?sides.resolve(store.state,config):configSides(config),series:seriesState(store.state,config),radars,obs:{config:obsConfig,status:obs.status()},vmix:{config:vmixConfig,status:vmix.status()},...(session?{session}:{}),platform:{settings:platform.settings,activeTournamentId:platform.data.activeTournamentId},shell:shell.view()}}
+// Parts of the snapshot that are created further down this file. The broadcast timer can tick while
+// startup is still awaiting, before they exist; that tick sends them as absent instead of throwing.
+function lateView<T>(read:()=>T):T|undefined {try{return read()}catch{return undefined}}
+function snapshot(session?:PanelSessionView){const active=archives.active;return {state:store.state,lastSeen:store.lastSeen,revision:store.revision,serverTime:Date.now(),config,controls,layout,overlay,lease:lease.view(session?.principalId||undefined),recording:recorder.status,archive:active?{id:active.id,name:active.name,startedAt:active.startedAt,eventCount:active.events.length}:null,gsi:feed.snapshot(),events:events.snapshot(),highlights:highlights.recent(),sides:store.revision?sides.resolve(store.state,config):configSides(config),series:seriesState(store.state,config),radars,obs:{config:obsConfig,status:obs.status()},vmix:lateView(()=>({config:vmixConfig,status:vmix.status()})),updates:lateView(()=>updates.view()),...(session?{session}:{}),platform:{settings:platform.settings,activeTournamentId:platform.data.activeTournamentId},shell:shell.view()}}
 function broadcast(){const data=JSON.stringify(snapshot()); for(const client of wss.clients) if(client.readyState===WebSocket.OPEN){if(client.bufferedAmount>1e6) client.terminate(); else client.send(data)}}
 // The first snapshot of a connection carries *that* connection's session view, so the panel knows
 // whether it is local, remote, authenticated and when its session expires without a second request.
@@ -765,7 +788,7 @@ app.get('/api/ops/health',async(req,res)=>{
  });
  res.json({health:snapshot,releases:list,licence:licenceView,link:installation.view(),download:{folder:'public/download',defaultUrl:process.env.SCOUT_DOWNLOAD_URL||DEFAULT_DOWNLOAD_URL,defaultVersion:process.env.SCOUT_DOWNLOAD_VERSION||DEFAULT_DOWNLOAD_VERSION}});
 });
-const releaseSchema=z.object({version:z.string().trim().min(1).max(40),file:z.string().trim().max(160).optional(),url:z.string().trim().max(500).optional(),notes:z.string().max(400).optional()}).strip();
+const releaseSchema=z.object({version:z.string().trim().min(1).max(40),file:z.string().trim().max(160).optional(),url:z.string().trim().max(500).optional(),notes:z.string().max(400).optional(),sha256:z.string().trim().max(64).optional()}).strip();
 app.post('/api/ops/releases',async(req,res)=>{
  if(!sameOrigin(req)){res.sendStatus(403);return}
  if(!ownerOnly(res))return;
@@ -1417,6 +1440,89 @@ app.post('/api/obs/refresh-overlay',async(req,res)=>{
  if(!permit(res,'control')||!requireControl(req,res))return;
  try {const refreshed=await obs.refreshOverlay();audit.record(accessPrincipal(res),'obs.overlay.refresh',refreshed.join(', '));res.json({refreshed})}catch(error:any){res.status(502).json({error:error.message})}
 });
+// ---- Error reports (server/reports.ts) ----
+const reportEndpoint=process.env.SCOUT_REPORTS_URL||(platformUrl?platformUrl.replace(/\/+$/,'')+'/api/reports':'https://scoutcs2.xyz/api/reports');
+const reporter=await new ErrorReporter({endpoint:reportEndpoint,version:hostVersion,platform:process.platform,settingsFile:path.join('config','reports.json'),secrets:reportSecrets}).load();
+if(surface==='host') reportError=(source,error)=>reporter.capture(source,error);
+try{
+ const crash=JSON.parse(await readFile('config/last-crash.json','utf8'));
+ await unlink('config/last-crash.json').catch(()=>{});
+ const crashed=new Error(`[previous run crashed] ${crash.message}`);crashed.stack=crash.stack||crashed.message;
+ reportError('host',crashed);
+ console.warn(`[reports] the previous run of the host stopped with an error: ${crash.message}`);
+}catch{}
+app.get('/api/reports/settings',(req,res)=>{if(!signedInRead(req,res))return;res.json(reporter.view())});
+app.put('/api/reports/settings',async(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ if(!ownerOnly(res))return;
+ if(typeof req.body?.enabled!=='boolean'){res.status(400).json({error:'enabled must be true or false'});return}
+ await reporter.setEnabled(req.body.enabled);
+ audit.record(accessPrincipal(res),'reports.settings',req.body.enabled?'error reports on':'error reports off');
+ console.log(`[reports] error reports ${req.body.enabled?'on — sent to '+reportEndpoint:'off'}`);
+ res.json(reporter.view());
+});
+// Script errors from this host's panel and overlay pages. Same origin only, a few per minute per address.
+const clientErrorTimes=new Map<string,number[]>();
+app.post('/api/errors',(req,res)=>{
+ if(!req.get('origin')||!sameOrigin(req)){res.sendStatus(403);return}
+ const address=req.socket.remoteAddress||'unknown',now=Date.now();
+ const times=(clientErrorTimes.get(address)||[]).filter(at=>at>now-60_000);
+ if(times.length>=20){res.sendStatus(429);return}
+ times.push(now);clientErrorTimes.set(address,times);if(clientErrorTimes.size>200) clientErrorTimes.clear();
+ const source=req.body?.source==='output'?'output':'panel';
+ const message=typeof req.body?.message==='string'?req.body.message.slice(0,500):'';
+ if(!message){res.sendStatus(400);return}
+ const error=new Error(message);error.stack=typeof req.body?.stack==='string'?req.body.stack.slice(0,4000):message;
+ reportError(source,error);
+ res.sendStatus(204);
+});
+// The website's inbox: reports from venue hosts that switched them on. Public, so it is bounded:
+// ten reports per request, sixty requests an hour per address, and a fixed number kept.
+const inbox=new ReportInbox(path.join('recordings','reports','reports.jsonl'));
+const inboxTimes=new Map<string,number[]>();
+app.post('/api/reports',async(req,res)=>{
+ const address=clientAddress(req),now=Date.now();
+ const times=(inboxTimes.get(address)||[]).filter(at=>at>now-60*60_000);
+ if(times.length>=60){res.sendStatus(429);return}
+ times.push(now);inboxTimes.set(address,times);if(inboxTimes.size>2000) inboxTimes.clear();
+ const list=Array.isArray(req.body?.reports)?req.body.reports.slice(0,10):[];
+ const reports=list.map((item:unknown)=>reportSchema.safeParse(item)).filter((parsed:any)=>parsed.success).map((parsed:any)=>({...parsed.data,firstAt:parsed.data.firstAt??now,lastAt:parsed.data.lastAt??now}));
+ if(!reports.length){res.status(400).json({error:'No valid reports'});return}
+ await inbox.add(reports.map((report:any)=>({...report,message:scrub(report.message),stack:scrub(report.stack)})),now);
+ res.status(202).json({received:reports.length});
+});
+app.get('/api/reports',async(req,res)=>{const owner=await requirePlatformOwner(req,res);if(!owner)return;res.json({reports:await inbox.list()})});
+// ---- Updates (server/updates.ts): check the website's release channel, download and verify the
+// installer, and have the desktop app run it. Only on a local host: the website is the channel.
+const updateSource=process.env.SCOUT_UPDATE_URL||(platformUrl?platformUrl.replace(/\/+$/,'')+'/api/updates/latest':DEFAULT_UPDATE_URL);
+const updates=await new UpdateManager({current:hostVersion,source:updateSource,dir:path.join('config','updates'),settingsFile:path.join('config','updates.json'),changed:()=>broadcast()}).load();
+if(surface==='host'&&process.env.SCOUT_UPDATES!=='off') updates.start();
+app.get('/api/updates',(req,res)=>{if(!signedInRead(req,res))return;res.json(updates.view())});
+app.post('/api/updates/check',async(req,res)=>{if(!sameOrigin(req)){res.sendStatus(403);return}if(!ownerOnly(res))return;res.json(await updates.check())});
+app.put('/api/updates/settings',async(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ if(!ownerOnly(res))return;
+ if(typeof req.body?.autoCheck!=='boolean'){res.status(400).json({error:'autoCheck must be true or false'});return}
+ await updates.setAutoCheck(req.body.autoCheck);audit.record(accessPrincipal(res),'updates.settings',req.body.autoCheck?'automatic checks on':'automatic checks off');res.json(updates.view());
+});
+app.post('/api/updates/download',async(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ if(!ownerOnly(res))return;
+ try{const view=await updates.fetchInstaller();audit.record(accessPrincipal(res),'updates.download',`${view.download.version} · ${view.download.state}`);res.status(view.download.state==='failed'?502:200).json(view)}
+ catch(error:any){res.status(409).json({error:error.message})}
+});
+app.post('/api/updates/install',async(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ if(!ownerOnly(res))return;
+ const file=await updates.readyInstaller();
+ if(!file){res.status(409).json({error:'Download and verify the update first.'});return}
+ const absolute=path.resolve(file);
+ if(!shell.connected()){res.status(409).json({error:`The SCOUT desktop app is not running, so it cannot install the update. Run ${absolute} yourself.`,file:absolute});return}
+ shell.queueInstall(absolute);
+ audit.record(accessPrincipal(res),'updates.install',updates.view().download.version||'');
+ console.log(`[updates] installing ${updates.view().download.version}: the desktop app runs the installer and SCOUT restarts`);
+ res.json({installing:true,file:absolute});
+});
 const vmixView=()=>({config:vmixConfig,status:vmix.status()});
 app.get('/api/vmix',(req,res)=>{if(!signedInRead(req,res))return;res.json(vmixView())});
 app.put('/api/vmix',async(req,res)=>{
@@ -1469,6 +1575,7 @@ if(process.env.NODE_ENV==='production'){
 app.use((err:any,req:any,res:any,next:any)=>{
   // Log the real cause — the previous generic message hid missing-dist and JSON errors.
   console.error(`[host] request error: ${req.method} ${req.path} ${err?.message||err} status=${err?.status||500} stack=${err?.stack||''}`);
+  if(!(Number(err?.status)>=400&&Number(err?.status)<500)) reportError('host',err);
   // A handler that failed after it began answering cannot be given a second response; Express's own
   // final handler closes that connection.
   if(res.headersSent){next(err);return}

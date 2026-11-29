@@ -16,5 +16,5 @@ export function ScoutMark({size=24,title,className,style}:{size?:number;title?:s
 }
 // The wordmark beside it: lowercase, tight, as the panel and the landing page have always drawn it.
 export function ScoutBrand({size=24,className='',suffix=true}:{size?:number;className?:string;suffix?:boolean}){
- return <span className={'scout-brand '+className}><ScoutMark size={size}/> scout{suffix&&<span className="scout-brand-dot">®</span>}</span>;
+ return <span className={'scout-brand '+className}><ScoutMark size={size}/> scout{suffix&&<span className="scout-brand-dot">™</span>}</span>;
 }

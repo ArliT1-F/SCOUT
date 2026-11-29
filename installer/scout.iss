@@ -165,6 +165,13 @@ Filename: "{app}\host\scout-shell.exe"; Parameters: "--url http://127.0.0.1:{cod
 #else
 Filename: "{app}\host\scout-shell.exe"; Parameters: "--url http://127.0.0.1:{code:GetPort}/game"; Description: "Start SCOUT now (control panel and overlay)"; Flags: postinstall nowait skipifsilent
 #endif
+; A silent update started by the SCOUT app itself (/RELAUNCH=1) starts SCOUT again when it is done;
+; the entries above are skipped in silent mode.
+#if RequireLicence == "1"
+Filename: "{app}\host\scout-shell.exe"; Parameters: "--url http://127.0.0.1:{code:GetPort}/game --require-link"; Flags: nowait; Check: RelaunchAfterUpdate
+#else
+Filename: "{app}\host\scout-shell.exe"; Parameters: "--url http://127.0.0.1:{code:GetPort}/game"; Flags: nowait; Check: RelaunchAfterUpdate
+#endif
 Filename: "http://127.0.0.1:{code:GetPort}/panel"; Description: "Open the control panel in a browser as well"; Flags: postinstall unchecked shellexec nowait skipifsilent
 Filename: "{#DataDir}\scout-host.cmd"; Description: "Advanced: run only the host, with its console visible"; Flags: postinstall unchecked nowait skipifsilent
 
@@ -541,7 +548,7 @@ end;
 
 procedure InitializeWizard;
 var
-  Detected, DefaultGuess: String;
+  Detected, DefaultGuess, Existing: String;
 begin
   { Random() is already seeded: Inno Setup seeds Delphi's generator at startup, and since 6.6
     it uses the OS CSPRNG. Randomize is not a support function, so calling it fails to compile. }
@@ -549,6 +556,20 @@ begin
   GsiToken := GenerateToken(32);
   PanelToken := GenerateToken(40);
   RemoteAccess := True;
+  { An update (and the app's own silent update in particular) keeps what this machine already uses:
+    a new GSI token would silently cut CS2 off until its cfg is rewritten, and a new port would break
+    every OBS browser source pointing at the old one. }
+  Existing := ReadValueFile(ExpandConstant('{#DataDir}') + '\port.txt');
+  if IsDigits(Existing) and (StrToIntDef(Existing, 0) >= 1) and (StrToIntDef(Existing, 0) <= 65535) then
+    Port := Existing;
+  Existing := ReadValueFile(ExpandConstant('{#DataDir}') + '\gsi_token.txt');
+  if Length(Existing) >= 8 then
+    GsiToken := Existing;
+  Existing := ReadValueFile(ExpandConstant('{#DataDir}') + '\panel_token.txt');
+  if Length(Existing) >= 8 then
+    PanelToken := Existing;
+  if ReadValueFile(ExpandConstant('{#DataDir}') + '\remote.txt') = 'off' then
+    RemoteAccess := False;
 
   SettingsPage := CreateInputQueryPage(wpSelectTasks,
     'Host settings',
@@ -778,6 +799,11 @@ begin
         Log('data directory kept: ' + DataRoot);
     end;
   end;
+end;
+
+function RelaunchAfterUpdate: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
 end;
 
 function GetPort(Param: String): String;

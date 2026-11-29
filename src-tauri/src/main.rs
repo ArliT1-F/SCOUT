@@ -258,6 +258,31 @@ fn sync_radar_window(app: &AppHandle, shared: &Arc<Shared>, config: &ShellConfig
     }
 }
 
+/// Run the update installer the host downloaded and verified (server/updates.ts), then quit so it can replace
+/// the program files. Inno Setup's /SILENT shows only a progress window; /RELAUNCH=1 starts SCOUT again when
+/// it is done (installer/scout.iss), with the port and tokens this machine already uses.
+fn install_update(app: &AppHandle, installer: Option<&str>) {
+    let Some(installer) = installer else {
+        log("install update: the host sent no installer");
+        return;
+    };
+    let Some(data) = data_dir() else {
+        log("install update: no SCOUT data directory on this machine, so no installer is trusted");
+        return;
+    };
+    let updates = data.join("config").join("updates");
+    if !remote::allowed_installer(installer, &updates.to_string_lossy()) || !std::path::Path::new(installer).is_file() {
+        log(&format!("install update: refused {installer} — only a downloaded installer in {} is run", updates.display()));
+        return;
+    }
+    let mut command = Command::new(installer);
+    command.args(["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RELAUNCH=1"]);
+    match command.spawn() {
+        Ok(_) => quit(app, "installing an update"),
+        Err(error) => log(&format!("install update: could not start {installer}: {error}")),
+    }
+}
+
 /// Leave SCOUT: stop the host this app started, end the event loop, and make sure the process really goes.
 fn quit(app: &AppHandle, why: &str) {
     log(&format!("quitting SCOUT ({why})"));
@@ -659,6 +684,7 @@ fn heartbeat_loop(app: AppHandle, shared: Arc<Shared>, config: ShellConfig, over
                     match command {
                         remote::Command::Quit => quit(&app, "from the app"),
                         remote::Command::ShowApp => show_app_window(&app),
+                        remote::Command::InstallUpdate => install_update(&app, reply.update_installer.as_deref()),
                         remote::Command::ReloadOverlay => {
                             log("reloading the overlay page (from the app)");
                             let _ = overlay.eval("location.reload()");

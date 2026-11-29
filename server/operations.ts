@@ -1,4 +1,6 @@
 import {mkdir,readFile,rename,writeFile,stat} from 'node:fs/promises';
+import {createReadStream} from 'node:fs';
+import {createHash} from 'node:crypto';
 import path from 'node:path';
 // Distributing the launcher, and knowing whether the thing is healthy.
 //
@@ -22,6 +24,15 @@ export interface ReleaseInfo {
  publishedBy:string;
  downloads:number;
  sizeBytes:number|null;
+ /** SHA-256 of the installer (hex). Installed apps only update to a release whose download matches it. */
+ sha256:string|null;
+}
+/** SHA-256 of a file, streamed: installers are tens of megabytes. */
+export function fileSha256(file:string):Promise<string> {
+ return new Promise((resolve,reject)=>{
+  const hash=createHash('sha256');
+  createReadStream(file).on('error',reject).on('data',chunk=>hash.update(chunk)).on('end',()=>resolve(hash.digest('hex')));
+ });
 }
 export type ReleaseDecision={ok:true;release:ReleaseInfo}|{ok:false;message:string};
 export const VERSION_PATTERN=/^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$/;
@@ -43,21 +54,26 @@ export class ReleaseRegistry {
  list(){return [...this.releases].sort((a,b)=>b.publishedAt-a.publishedAt)}
  latest(){return this.list()[0]??null}
  /** Publishing the same version again replaces it: an operator fixing a bad upload is normal. */
- async publish(input:{version:string;file?:string;url?:string;notes?:string;by:string}):Promise<ReleaseDecision>{
+ async publish(input:{version:string;file?:string;url?:string;notes?:string;sha256?:string;by:string}):Promise<ReleaseDecision>{
   const version=input.version.trim().replace(/^v/,'');
   if(!VERSION_PATTERN.test(version)) return {ok:false,message:'Use a version like 0.4.1 (optionally with -beta.2).'};
   const file=input.file?path.basename(input.file.trim()):null;
   let url=(input.url||'').trim();
   let sizeBytes:number|null=null;
+  let sha256:string|null=null;
+  if(input.sha256){
+   if(!/^[0-9a-f]{64}$/i.test(input.sha256.trim())) return {ok:false,message:'The SHA-256 must be 64 hexadecimal characters.'};
+   sha256=input.sha256.trim().toLowerCase();
+  }
   if(file){
    if(!/\.exe$/i.test(file)) return {ok:false,message:'The installer file name must end in .exe.'};
-   try{sizeBytes=(await stat(path.join(this.downloadDir,file))).size}
+   try{sizeBytes=(await stat(path.join(this.downloadDir,file))).size;sha256=await fileSha256(path.join(this.downloadDir,file))}
    catch{return {ok:false,message:`No ${file} in the download folder yet. Build it with npm run package:windows and copy it into public/download/.`}}
    url=url||`/download/${encodeURIComponent(file)}`;
   }
   if(!/^https?:\/\/|^\//.test(url)) return {ok:false,message:'Give either a file in the download folder or an http(s) URL.'};
   const existing=this.releases.find(entry=>entry.version===version);
-  const release:ReleaseInfo={version,file,url,notes:(input.notes||'').slice(0,400),publishedAt:this.now(),publishedBy:input.by,downloads:existing?.downloads??0,sizeBytes};
+  const release:ReleaseInfo={version,file,url,notes:(input.notes||'').slice(0,400),publishedAt:this.now(),publishedBy:input.by,downloads:existing?.downloads??0,sizeBytes,sha256};
   this.releases=[release,...this.releases.filter(entry=>entry.version!==version)];
   await this.save();
   return {ok:true,release};

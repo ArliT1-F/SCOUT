@@ -30,6 +30,8 @@ pub struct Reply {
     pub radar_rect: Option<Rect>,
     pub radar_hotkey: String,
     pub autozoom_hotkey: String,
+    /// The installer the host downloaded and verified, sent with `Command::InstallUpdate`.
+    pub update_installer: Option<String>,
     pub commands: Vec<Command>,
 }
 
@@ -42,6 +44,8 @@ pub enum Command {
     ShowApp,
     /// Load the overlay page again (after a design change that did not arrive, or a host restart).
     ReloadOverlay,
+    /// Run the verified update installer in `Reply::update_installer` silently, and quit.
+    InstallUpdate,
 }
 
 impl Reply {
@@ -60,6 +64,7 @@ impl Reply {
             radar_rect: None,
             radar_hotkey: String::new(),
             autozoom_hotkey: String::new(),
+            update_installer: None,
             commands: Vec::new(),
         };
         for line in body.lines() {
@@ -77,11 +82,13 @@ impl Reply {
                 "radar_rect" => reply.radar_rect = parse_window_rect(value),
                 "radar_hotkey" => reply.radar_hotkey = hotkey(value),
                 "autozoom_hotkey" => reply.autozoom_hotkey = hotkey(value),
+                "update_installer" => reply.update_installer = (!value.is_empty()).then(|| value.to_string()),
                 "command" => {
                     let command = match value {
                         "quit" => Some(Command::Quit),
                         "show-app" => Some(Command::ShowApp),
                         "reload-overlay" => Some(Command::ReloadOverlay),
+                        "install-update" => Some(Command::InstallUpdate),
                         _ => None,
                     };
                     if let Some(command) = command {
@@ -453,5 +460,45 @@ mod tests {
         assert_eq!(pending, Some(false));
         switch.apply(sent, &reply(2, false));
         assert!(!switch.enabled());
+    }
+}
+
+/// Whether a path the host sent is an installer this shell may run: an `.exe` directly inside SCOUT's own
+/// `config\updates` folder (under the data directory), with no `..` anywhere. The host verified its
+/// SHA-256 before sending it; this keeps a compromised or confused host from naming any other program.
+pub fn allowed_installer(path: &str, updates_dir: &str) -> bool {
+    let normal = |value: &str| value.replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase();
+    let path = normal(path);
+    let dir = normal(updates_dir);
+    if dir.is_empty() || path.contains("..") || !path.ends_with(".exe") {
+        return false;
+    }
+    match path.strip_prefix(&(dir + "\\")) {
+        Some(name) => !name.is_empty() && !name.contains('\\'),
+        None => false,
+    }
+}
+
+#[cfg(test)]
+mod installer_tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_install_command() {
+        let reply = Reply::parse("revision=1\noverlay=1\nupdate_installer=C:\\Users\\op\\AppData\\Roaming\\SCOUT\\config\\updates\\SCOUT-Setup-0.2.0.exe\ncommand=install-update\n").unwrap();
+        assert_eq!(reply.commands, vec![Command::InstallUpdate]);
+        assert!(reply.update_installer.unwrap().ends_with("SCOUT-Setup-0.2.0.exe"));
+    }
+
+    #[test]
+    fn only_an_exe_in_the_updates_folder_is_run() {
+        let dir = "C:\\Users\\op\\AppData\\Roaming\\SCOUT\\config\\updates";
+        assert!(allowed_installer("C:\\Users\\op\\AppData\\Roaming\\SCOUT\\config\\updates\\SCOUT-Setup-0.2.0.exe", dir));
+        assert!(allowed_installer("c:/users/op/appdata/roaming/scout/config/updates/SCOUT-Setup-0.2.0.EXE", dir), "case and slashes do not matter");
+        assert!(!allowed_installer("C:\\Windows\\System32\\cmd.exe", dir));
+        assert!(!allowed_installer("C:\\Users\\op\\AppData\\Roaming\\SCOUT\\config\\updates\\..\\..\\evil.exe", dir));
+        assert!(!allowed_installer("C:\\Users\\op\\AppData\\Roaming\\SCOUT\\config\\updates\\sub\\x.exe", dir));
+        assert!(!allowed_installer("C:\\Users\\op\\AppData\\Roaming\\SCOUT\\config\\updates\\notes.txt", dir));
+        assert!(!allowed_installer("anything.exe", ""));
     }
 }

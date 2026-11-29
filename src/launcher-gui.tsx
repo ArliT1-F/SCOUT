@@ -179,7 +179,7 @@ export function AppHome({embedded=false,onOpenTab}:{embedded?:boolean;onOpenTab?
    {!embedded&&<header>
     <img src="/logo/scout-mark.svg" alt="SCOUT" width={36} height={36} style={{flex:'0 0 auto'}}/>
     <div>
-     <div style={{fontWeight:800,letterSpacing:'.02em'}}>scout<span style={{color:'#f0a9e2'}}>®</span> — Dashboard</div>
+     <div style={{fontWeight:800,letterSpacing:'.02em'}}>scout<span style={{color:'#f0a9e2'}}>™</span> — Dashboard</div>
      <div style={{color:'#9a8eac',fontSize:12}}>This is the app. The website only handles access.</div>
     </div>
     <div style={{marginLeft:'auto',display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
