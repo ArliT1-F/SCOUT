@@ -19,6 +19,9 @@ pub struct Reply {
     pub overlay_hotkey: String,
     pub app_hotkey: String,
     pub quit_hotkey: String,
+    /// Closing the app window hides SCOUT to the system tray (true) or quits it. A host that does not send it
+    /// (an older one) leaves the tray behaviour on: closing must never silently strand an invisible process.
+    pub close_to_tray: bool,
     pub commands: Vec<Command>,
 }
 
@@ -43,6 +46,7 @@ impl Reply {
             overlay_hotkey: String::new(),
             app_hotkey: String::new(),
             quit_hotkey: String::new(),
+            close_to_tray: true,
             commands: Vec::new(),
         };
         for line in body.lines() {
@@ -54,6 +58,7 @@ impl Reply {
                 "overlay_hotkey" => reply.overlay_hotkey = hotkey(value),
                 "app_hotkey" => reply.app_hotkey = hotkey(value),
                 "quit_hotkey" => reply.quit_hotkey = hotkey(value),
+                "close_to_tray" => reply.close_to_tray = crate::config::parse_bool(value).unwrap_or(true),
                 "command" => {
                     let command = match value {
                         "quit" => Some(Command::Quit),
@@ -238,6 +243,8 @@ mod tests {
         assert_eq!(reply.app_hotkey, "F9");
         assert_eq!(reply.quit_hotkey, "");
         assert_eq!(reply.commands, vec![Command::Quit]);
+        assert!(reply.close_to_tray, "missing means the tray");
+        assert!(!Reply::parse("revision=1\noverlay=1\nclose_to_tray=0\n").unwrap().close_to_tray);
     }
 
     #[test]

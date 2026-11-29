@@ -16,8 +16,9 @@ not `scout-host.cmd` or a browser. The native application:
    **Overlay** switch and **Desktop app** section drive the overlay, the global shortcuts (default F8
    overlay, F9 window, Ctrl+Shift+F8 quit) and one-shot commands (quit, reload overlay, bring the
    window to the front); the shell reports back which shortcuts it could register.
-6. Runs once: a second launch brings the running window forward. Closing the window quits SCOUT, and
-   the launcher stops the Node process it started when the application exits.
+6. Runs once: a second launch brings the running window forward. Closing the window hides SCOUT to
+   the system tray (configurable in Desktop app); the tray icon reopens it, switches the overlay and
+   quits. Quitting stops the Node process the launcher started.
 
 Launching the executable directly also reads the installed port; explicit `--url` takes precedence.
 The console shortcuts remain labelled **advanced** for diagnostics only. The browser-panel shortcut

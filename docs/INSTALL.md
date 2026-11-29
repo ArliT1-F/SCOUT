@@ -53,9 +53,15 @@ The keyboard shortcuts are a convenience, and you choose them in **Desktop app �
 | **Ctrl+Shift+F8** | Quits SCOUT — the overlay, the window and the CS2 feed all stop. |
 
 If another program already uses one of those keys, the Desktop app section says **Not available**
-next to it: pick another key there. **Closing the SCOUT window quits SCOUT** (and stops OBS's overlay
-source, which the host serves) — minimise it instead during a broadcast. Pressing the SCOUT icon
-while SCOUT is running brings the running window to the front rather than starting a second copy.
+next to it: pick another key there. Pressing the SCOUT icon while SCOUT is running brings the
+running window to the front rather than starting a second copy.
+
+**Closing the SCOUT window does not stop SCOUT** — it keeps running in the **system tray** (the
+SCOUT icon by the clock; on Windows 11 it may be under the **^** arrow), with the overlay and the
+OBS source still working. Click the tray icon to open the window again; right-click it for
+**Open SCOUT**, the **Overlay over CS2** switch and **Quit SCOUT**. Quitting stops the overlay and
+the host, so OBS's overlay source goes blank. If you would rather have the window's ✕ quit SCOUT,
+turn off *Keep running in the system tray* in **Desktop app**.
 
 The **SCOUT control panel (in your browser)** entry opens the same panel as a normal browser tab,
 which is handy for a second screen or a phone on the same network. The other two entries
@@ -95,7 +101,7 @@ Nothing about a match leaves your computer: SCOUT reads the game's own Game Stat
 | --- | --- |
 | Nothing happens when you press **SCOUT** | Wait ten seconds — the first start is slower than the rest. If still nothing: is there a window called "SCOUT" in the taskbar? Try the **SCOUT host (advanced…)** entry once; its console window says what is wrong, and it is also the fastest way to get a message worth sending. |
 | Windows blocked the installer | *More info → Run anyway*. This is the missing code-signing certificate, not a virus warning. |
-| The SCOUT window is empty, or says the host is not reachable | The host has not finished starting, or it stopped. Close the SCOUT window (that quits SCOUT), press the **SCOUT** icon again, and look at `scout-host.log` if it stays empty. |
+| The SCOUT window is empty, or says the host is not reachable | The host has not finished starting, or it stopped. Quit SCOUT (right-click the tray icon → **Quit SCOUT**), press the **SCOUT** icon again, and look at `scout-host.log` if it stays empty. |
 | The overlay does not appear over CS2 | CS2 must run in **Fullscreen Windowed** (borderless) — a window cannot be drawn over exclusive fullscreen. Then check the **Overlay ON/OFF** switch at the top of the app; **Desktop app** says why the overlay is hidden. |
 | The overlay cannot be switched off with F8 | Another program owns F8 (Desktop app shows *Not available*). Use the **Overlay** switch in the app, or choose another shortcut in **Desktop app**. |
 | The overlay is over CS2 but nothing is on OBS | Check the Browser source address and size in the OBS tab of the panel; *Shutdown source when not visible* must be off. |

@@ -1168,7 +1168,7 @@ app.put('/api/shell',async(req,res)=>{
  try{
   const view=await shell.update(req.body);
   const after=view.settings;
-  const what=before.overlay!==after.overlay?`overlay ${after.overlay?'on':'off'}`:'desktop shortcuts changed';
+  const what=before.overlay!==after.overlay?`overlay ${after.overlay?'on':'off'}`:before.closeToTray!==after.closeToTray?`closing the window now ${after.closeToTray?'hides SCOUT to the tray':'quits SCOUT'}`:'desktop shortcuts changed';
   audit.record(accessPrincipal(res),'shell.update',what);
   console.log(`[shell] ${what} (from the app)`);
   broadcast();res.json(view);

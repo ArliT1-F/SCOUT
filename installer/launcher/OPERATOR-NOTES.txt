@@ -17,10 +17,12 @@ Everyday things
                                F8 ............... overlay over CS2 on or off
                                F9 ............... hide / show the SCOUT window
                                Ctrl+Shift+F8 .... quit SCOUT (and the host it started)
-  Quit SCOUT ............... Close the SCOUT window (or "Quit SCOUT" in Desktop app). That also
-                             stops the host the app started - and with it the OBS overlay source.
-                             Minimise the window instead during a broadcast. A host you started
-                             yourself (see below) is left alone.
+  Close vs quit ............ Closing the SCOUT window keeps SCOUT running in the system tray
+                             (icon by the clock, maybe under the ^ arrow): click it to reopen,
+                             right-click for Open SCOUT / Overlay over CS2 / Quit SCOUT.
+                             Quit SCOUT stops the overlay and the host the app started - and with
+                             it the OBS overlay source. A host you started yourself (see below)
+                             is left alone. "Desktop app" can make the window's X quit instead.
   Open the control panel ... http://127.0.0.1:8080/panel - also on the Start menu as "SCOUT control
                              panel (in your browser)", which is handy for a second screen.
                              The port is the one in port.txt below; the Start menu shortcuts were

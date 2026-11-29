@@ -5,7 +5,9 @@
 //! * the **app window** — the whole of SCOUT for the operator: it starts on a splash shipped inside the app and,
 //!   as soon as the local host answers, shows the host's app (`/app`: dashboard, control panel, every setting).
 //!   There is exactly one; the dashboard and the control panel used to open in two separate windows. Closing it
-//!   quits SCOUT (and the host this app started), so nothing keeps running invisibly afterwards;
+//!   hides SCOUT to the **system tray** (or quits, if the app's Desktop setting says so): the tray icon reopens the
+//!   window, switches the overlay and quits SCOUT — together with the host this app started — so nothing is ever
+//!   left running with no way back short of Task Manager;
 //! * the **overlay** — a transparent, click-through, always-on-top window that shows the host's `/game` page
 //!   exactly over the CS2 window while CS2 is in the foreground, and is hidden otherwise.
 //!
@@ -32,7 +34,6 @@
 
 mod win32;
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
@@ -47,19 +48,23 @@ use scout_shell_core::config::host_port;
 use scout_shell_core::licence::Licence;
 use scout_shell_core::remote::{self, Hotkey, HotkeyState, OverlaySwitch, Reply, Report};
 use scout_shell_core::{plan, Action, Prefs, Rect, ShellConfig, Target, Tracker};
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 const OVERLAY_LABEL: &str = "overlay";
 /// The one app window. The label is kept from the launcher it grew out of, so capabilities keep matching.
 const APP_LABEL: &str = "launcher";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-thread_local! {
-    /// The host this app started, if it started one, so leaving SCOUT can put the machine back the way it found
-    /// it — a host the app did not start is never touched. Thread-local on purpose: the setup hook and the event
-    /// loop both run on the main thread, so the child never has to cross a thread boundary.
-    static STARTED_HOST: RefCell<Option<Child>> = const { RefCell::new(None) };
-}
+/// The host this app started, if it started one, so leaving SCOUT can put the machine back the way it found it — a
+/// host the app did not start is never touched. A static (not thread-local) so that every way out — the tray, the
+/// app's Quit button, the quit hotkey — can stop it from whichever thread it runs on.
+static STARTED_HOST: Mutex<Option<Child>> = Mutex::new(None);
+const TRAY_ID: &str = "scout";
+/// If the event loop has not let the process go this long after Quit, it is ended outright: quitting SCOUT must
+/// never need Task Manager.
+const QUIT_DEADLINE: Duration = Duration::from_secs(3);
 /// How long between licence re-checks while the shell is running.
 const LICENCE_POLL: Duration = Duration::from_secs(60);
 /// How often the shell checks in with the host. A change in the app reaches the overlay within this.
@@ -82,6 +87,10 @@ struct Shared {
     game: Mutex<&'static str>,
     licence_blocked: AtomicBool,
     hotkeys: Mutex<HotkeyTable>,
+    /// Closing the app window hides SCOUT to the tray (the default) instead of quitting.
+    close_to_tray: AtomicBool,
+    /// The tray menu's "Overlay over CS2" tick, kept in step with the switch however it changes.
+    tray_overlay: Mutex<Option<CheckMenuItem<Wry>>>,
 }
 
 #[derive(Default)]
@@ -106,6 +115,93 @@ impl Shared {
     fn overlay_enabled(&self) -> bool {
         self.overlay.lock().map(|switch| switch.enabled()).unwrap_or(true)
     }
+    /// The overlay switch from the keyboard or the tray: flip it here at once, and tell the app on the next check-in.
+    fn toggle_overlay(&self, how: &str) {
+        let now_enabled = self.overlay.lock().map(|mut switch| switch.toggle()).unwrap_or(true);
+        log(&format!("overlay {} ({how})", if now_enabled { "on" } else { "off" }));
+        self.overlay_changed();
+        self.wake_heartbeat();
+    }
+    /// Whatever changed the switch: redraw now, and keep the tray's tick honest.
+    fn overlay_changed(&self) {
+        self.wake_poller();
+        let enabled = self.overlay_enabled();
+        if let Ok(item) = self.tray_overlay.lock() {
+            if let Some(item) = item.as_ref() {
+                let _ = item.set_checked(enabled);
+            }
+        }
+    }
+}
+
+/// Closing the app window hides SCOUT to the tray (the overlay keeps running; the tray icon opens the window again or
+/// quits), or quits outright when the app's Desktop setting says so. Never what it was: the window gone, the hidden
+/// overlay window keeping the process — and the host — alive with no way back short of Task Manager.
+fn on_app_window_event(window: &tauri::Window, event: &WindowEvent) {
+    if window.label() != APP_LABEL {
+        return;
+    }
+    match event {
+        WindowEvent::CloseRequested { api, .. } => {
+            let to_tray = window.app_handle().try_state::<Arc<Shared>>().map(|shared| shared.close_to_tray.load(Ordering::SeqCst)).unwrap_or(false);
+            if to_tray {
+                api.prevent_close();
+                let _ = window.hide();
+                log("the app window was closed: SCOUT keeps running in the system tray (right-click the tray icon to quit)");
+            } else {
+                quit(window.app_handle(), "the app window was closed");
+            }
+        }
+        // However the window went (a close the handler above did not get to see), SCOUT does not stay behind it.
+        WindowEvent::Destroyed => quit(window.app_handle(), "the app window is gone"),
+        _ => {}
+    }
+}
+
+/// Leave SCOUT: stop the host this app started, end the event loop, and make sure the process really goes.
+fn quit(app: &AppHandle, why: &str) {
+    log(&format!("quitting SCOUT ({why})"));
+    stop_host_started_here();
+    let _ = std::thread::Builder::new().name("scout-shell-quit".into()).spawn(|| {
+        std::thread::sleep(QUIT_DEADLINE);
+        log("SCOUT did not close in time: ending the process");
+        std::process::exit(0);
+    });
+    app.exit(0);
+}
+
+/// The tray icon: the way back to a hidden window, and the way out. Left click opens SCOUT; the menu also switches
+/// the overlay and quits.
+fn build_tray(app: &AppHandle, shared: &Arc<Shared>) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open SCOUT", true, None::<&str>)?;
+    let overlay = CheckMenuItem::with_id(app, "overlay", "Overlay over CS2", true, shared.overlay_enabled(), None::<&str>)?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let quit_item = MenuItem::with_id(app, "quit", "Quit SCOUT", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &overlay, &separator, &quit_item])?;
+    if let Ok(mut slot) = shared.tray_overlay.lock() {
+        *slot = Some(overlay);
+    }
+    let menu_shared = Arc::clone(shared);
+    let mut tray = TrayIconBuilder::with_id(TRAY_ID)
+        .tooltip("SCOUT")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(move |app, event| match event.id().as_ref() {
+            "open" => show_app_window(app),
+            "overlay" => menu_shared.toggle_overlay("tray"),
+            "quit" => quit(app, "tray"),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                show_app_window(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
 }
 
 fn main() {
@@ -135,6 +231,7 @@ fn main() {
             show_app_window(app);
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .on_window_event(on_app_window_event)
         .setup(move |app| {
             // The overlay starts on a blank, transparent page shipped inside the app (`ui/index.html`) and hidden. The
             // overlay page is only loaded once the host answers, so a host that is not up yet shows nothing at all
@@ -155,9 +252,26 @@ fn main() {
                 .inner_size(1280.0, 720.0)
                 .position(0.0, 0.0)
                 .build()?;
-            // Click-through: mouse input goes to the game underneath.
+            // Click-through: mouse input goes to the game underneath. Set again on every show (see the poller): GTK
+            // (a Linux development run) panics if it is set on a window that has never been shown, which took the
+            // whole event loop down with it — no close, no tray, no quit.
+            #[cfg(windows)]
             overlay.set_ignore_cursor_events(true)?;
 
+            let (poll_wake, poll_woken) = mpsc::channel::<()>();
+            let (beat_wake, beat_woken) = mpsc::channel::<()>();
+            let shared = Arc::new(Shared {
+                overlay: Mutex::new(OverlaySwitch::default()),
+                poll_wake: Mutex::new(poll_wake),
+                beat_wake: Mutex::new(beat_wake),
+                overlay_visible: AtomicBool::new(false),
+                game: Mutex::new("none"),
+                licence_blocked: AtomicBool::new(false),
+                hotkeys: Mutex::new(HotkeyTable::default()),
+                close_to_tray: AtomicBool::new(true),
+                tray_overlay: Mutex::new(None),
+            });
+            app.manage(Arc::clone(&shared));
             // The app window: the splash first, the host's app once it answers (see the poller).
             let app_window = if config.panel {
                 let splash = format!("launcher.html?host={}", query_value(&config.panel_url));
@@ -175,15 +289,7 @@ fn main() {
                     .build();
                 match built {
                     Ok(window) => {
-                        // Closing the app window is leaving SCOUT. Without this the hidden overlay window kept the
-                        // process (and the host it started) alive with no window and no way back.
-                        let handle = app.handle().clone();
-                        window.on_window_event(move |event| {
-                            if matches!(event, WindowEvent::CloseRequested { .. }) {
-                                log("the app window was closed: quitting SCOUT");
-                                handle.exit(0);
-                            }
-                        });
+                        // Closing it is handled by `on_app_window_event` (registered on the builder).
                         Some(window)
                     }
                     Err(error) => {
@@ -196,17 +302,12 @@ fn main() {
                 None
             };
 
-            let (poll_wake, poll_woken) = mpsc::channel::<()>();
-            let (beat_wake, beat_woken) = mpsc::channel::<()>();
-            let shared = Arc::new(Shared {
-                overlay: Mutex::new(OverlaySwitch::default()),
-                poll_wake: Mutex::new(poll_wake),
-                beat_wake: Mutex::new(beat_wake),
-                overlay_visible: AtomicBool::new(false),
-                game: Mutex::new("none"),
-                licence_blocked: AtomicBool::new(false),
-                hotkeys: Mutex::new(HotkeyTable::default()),
-            });
+
+            if let Err(error) = build_tray(app.handle(), &shared) {
+                // Without a tray, closing the window must quit, or SCOUT would be stranded out of sight.
+                log(&format!("could not create the tray icon: {error} — closing the window will quit SCOUT"));
+                shared.close_to_tray.store(false, Ordering::SeqCst);
+            }
 
             // The hotkeys from the command line / environment, until the host sends the ones chosen in the app.
             let initial = [
@@ -340,17 +441,9 @@ fn sync_hotkeys(app: &AppHandle, shared: &Arc<Shared>, wanted: &[(Hotkey, String
                 return;
             }
             match which_for_handler {
-                Hotkey::Overlay => {
-                    let now_enabled = shared_for_handler.overlay.lock().map(|mut switch| switch.toggle()).unwrap_or(true);
-                    log(if now_enabled { "overlay on (hotkey)" } else { "overlay off (hotkey)" });
-                    shared_for_handler.wake_poller();
-                    shared_for_handler.wake_heartbeat();
-                }
+                Hotkey::Overlay => shared_for_handler.toggle_overlay("hotkey"),
                 Hotkey::App => toggle_app_window(app),
-                Hotkey::Quit => {
-                    log("quit requested (hotkey)");
-                    app.exit(0);
-                }
+                Hotkey::Quit => quit(app, "hotkey"),
             }
         });
         let state = match result {
@@ -414,17 +507,17 @@ fn heartbeat_loop(app: AppHandle, shared: Arc<Shared>, config: ShellConfig, over
                 let changed = shared.overlay.lock().map(|mut switch| switch.apply(sent_presses, &reply)).unwrap_or(false);
                 if changed {
                     log(if shared.overlay_enabled() { "overlay on (from the app)" } else { "overlay off (from the app)" });
-                    shared.wake_poller();
+                    shared.overlay_changed();
                 }
+                // Only a working tray may keep SCOUT alive out of sight (see build_tray's fallback).
+                let tray_ok = shared.tray_overlay.lock().map(|item| item.is_some()).unwrap_or(false);
+                shared.close_to_tray.store(reply.close_to_tray && tray_ok, Ordering::SeqCst);
                 let wanted: Vec<(Hotkey, String)> =
                     reply.hotkeys().into_iter().map(|(which, key)| (which, if which == Hotkey::App && !config.panel { String::new() } else { key.to_string() })).collect();
                 sync_hotkeys(&app, &shared, &wanted, beats % HOTKEY_RETRY_BEATS == 0);
                 for command in &reply.commands {
                     match command {
-                        remote::Command::Quit => {
-                            log("quit requested from the app");
-                            app.exit(0);
-                        }
+                        remote::Command::Quit => quit(&app, "from the app"),
                         remote::Command::ShowApp => show_app_window(&app),
                         remote::Command::ReloadOverlay => {
                             log("reloading the overlay page (from the app)");
@@ -519,6 +612,9 @@ fn poll_loop(
                 }
                 if let Err(error) = window.show() {
                     log(&format!("show failed: {error}"));
+                }
+                if let Err(error) = window.set_ignore_cursor_events(true) {
+                    log(&format!("click-through failed: {error}"));
                 }
             }
             Some(Action::Move(rect)) => place(&window, rect),
@@ -675,7 +771,9 @@ fn start_host_if_needed(config: &ShellConfig) -> Option<()> {
     match command.spawn() {
         Ok(child) => {
             log(&format!("started the SCOUT host on port {port} (log: {})", log_path.display()));
-            STARTED_HOST.with(|slot| *slot.borrow_mut() = Some(child));
+            if let Ok(mut slot) = STARTED_HOST.lock() {
+                *slot = Some(child);
+            }
             Some(())
         }
         Err(error) => {
@@ -685,16 +783,15 @@ fn start_host_if_needed(config: &ShellConfig) -> Option<()> {
     }
 }
 
-/// Stop the host only if this app started it. Called as the app exits — closing the window, Quit SCOUT in the app,
-/// or the quit hotkey — so no stray node.exe is left behind.
+/// Stop the host only if this app started it. Called on every way out — the tray, Quit SCOUT in the app, the quit
+/// hotkey, closing the window when it quits — and again as the event loop exits, so no stray node.exe is left behind.
 fn stop_host_started_here() {
-    STARTED_HOST.with(|slot| {
-        if let Some(mut child) = slot.borrow_mut().take() {
-            log("stopping the SCOUT host this app started");
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-    });
+    let child = STARTED_HOST.lock().ok().and_then(|mut slot| slot.take());
+    if let Some(mut child) = child {
+        log("stopping the SCOUT host this app started");
+        let _ = child.kill();
+        let _ = child.wait();
+    }
 }
 
 /// Navigates a window to its page once something is listening at the address. Returns true when it has.

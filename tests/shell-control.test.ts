@@ -94,5 +94,11 @@ test('a malformed check-in is still a check-in, with safe defaults', async () =>
 }));
 
 test('the reply is plain key=value lines the shell can parse without JSON', () => {
- assert.equal(shellReply(DEFAULT_SHELL_SETTINGS,7),'revision=7\noverlay=1\noverlay_hotkey=F8\napp_hotkey=F9\nquit_hotkey=Ctrl+Shift+F8\n');
+ assert.equal(shellReply(DEFAULT_SHELL_SETTINGS,7),'revision=7\noverlay=1\noverlay_hotkey=F8\napp_hotkey=F9\nquit_hotkey=Ctrl+Shift+F8\nclose_to_tray=1\n');
 });
+
+test('closing the window hides to the tray unless the app says quit', async () => withControl(async control => {
+ assert.equal(control.current.closeToTray,true);
+ await control.update({closeToTray:false});
+ assert.match((await control.heartbeat({})).reply,/^close_to_tray=0$/m);
+}));

@@ -29,8 +29,10 @@ export interface ShellSettings {
  quitHotkey:string;
  /** One switch for all three, for a machine where global hotkeys clash with something else. */
  hotkeysEnabled:boolean;
+ /** Closing the window hides SCOUT to the system tray (true) or quits it (false). */
+ closeToTray:boolean;
 }
-export const DEFAULT_SHELL_SETTINGS:ShellSettings={overlay:true,overlayHotkey:'F8',appHotkey:'F9',quitHotkey:'Ctrl+Shift+F8',hotkeysEnabled:true};
+export const DEFAULT_SHELL_SETTINGS:ShellSettings={overlay:true,overlayHotkey:'F8',appHotkey:'F9',quitHotkey:'Ctrl+Shift+F8',hotkeysEnabled:true,closeToTray:true};
 export type HotkeyName='overlay'|'app'|'quit';
 export interface HotkeyReport {key:string;ok:boolean;error?:string}
 export interface ShellReport {
@@ -99,6 +101,7 @@ const settingsPatchSchema=z.object({
  appHotkey:z.string().max(60).optional(),
  quitHotkey:z.string().max(60).optional(),
  hotkeysEnabled:z.boolean().optional(),
+ closeToTray:z.boolean().optional(),
 }).strict();
 const hotkeyReportSchema=z.object({key:z.string().max(60),ok:z.boolean(),error:z.string().max(300).optional()});
 const heartbeatSchema=z.object({
@@ -128,6 +131,7 @@ function sanitize(value:unknown):ShellSettings {
   appHotkey:hotkey('appHotkey'),
   quitHotkey:hotkey('quitHotkey'),
   hotkeysEnabled:typeof input.hotkeysEnabled==='boolean'?input.hotkeysEnabled:DEFAULT_SHELL_SETTINGS.hotkeysEnabled,
+  closeToTray:typeof input.closeToTray==='boolean'?input.closeToTray:DEFAULT_SHELL_SETTINGS.closeToTray,
  };
 }
 
@@ -163,6 +167,7 @@ export class ShellControl {
   const next={...this.settings};
   if(parsed.data.overlay!==undefined) next.overlay=parsed.data.overlay;
   if(parsed.data.hotkeysEnabled!==undefined) next.hotkeysEnabled=parsed.data.hotkeysEnabled;
+  if(parsed.data.closeToTray!==undefined) next.closeToTray=parsed.data.closeToTray;
   for(const field of ['overlayHotkey','appHotkey','quitHotkey'] as const){
    const value=parsed.data[field];
    if(value===undefined) continue;
@@ -217,6 +222,7 @@ export function shellReply(settings:ShellSettings,revision:number,commands:Shell
   `overlay_hotkey=${key(settings.overlayHotkey)}`,
   `app_hotkey=${key(settings.appHotkey)}`,
   `quit_hotkey=${key(settings.quitHotkey)}`,
+  `close_to_tray=${settings.closeToTray?1:0}`,
   ...commands.map(command=>`command=${command}`),
  ].join('\n')+'\n';
 }

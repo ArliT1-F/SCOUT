@@ -149,12 +149,16 @@ export function DesktopPanel({shell,canControl,isOwner,onNotice}:{shell?:ShellVi
    <p className="desktop-hint"><Keyboard size={13}/><span>Press <b>Change</b>, then the keys. Letters and digits need Ctrl, Alt or Shift so they do not block typing. Esc cancels.</span></p>
 
    <div className="section-label">APP</div>
+   <div className="toggle-row">
+    <div><b>Keep running in the system tray when the window is closed</b><small>{settings?.closeToTray===false?'Closing the window quits SCOUT, the overlay and the host it started.':'Closing the window hides it; the overlay keeps running. Click the SCOUT tray icon to open it again, or right-click it → Quit SCOUT.'}</small></div>
+    <button disabled={!canControl||busy||!settings} aria-label="Keep SCOUT in the system tray when the window is closed" aria-pressed={settings?.closeToTray!==false} className={'toggle '+(settings?.closeToTray!==false?'enabled':'')} onClick={()=>void save({closeToTray:settings?.closeToTray===false},settings?.closeToTray===false?'Closing the window now hides SCOUT to the tray':'Closing the window now quits SCOUT')}><i/></button>
+   </div>
    <div className="desktop-actions">
     <button className="button" disabled={!connected||!canControl||busy} onClick={()=>void command('reload-overlay','Overlay page reloaded')}><RefreshCw size={15}/>Reload overlay</button>
     <button className="button" disabled={!connected||!canControl||busy} onClick={()=>void command('show-app','SCOUT window brought to the front')}><MonitorUp size={15}/>Bring window to front</button>
     <button className="button danger-button" disabled={!connected||!isOwner||busy} onClick={()=>{if(window.confirm('Quit SCOUT? The overlay disappears and the host this app started stops — OBS browser sources pointing at it go blank.')) void command('quit','Quitting SCOUT…')}}><Power size={15}/>Quit SCOUT</button>
    </div>
-   <p className="desktop-hint">Closing the SCOUT window also quits SCOUT. Minimise it to keep the overlay running.</p>
+   <p className="desktop-hint">Quitting SCOUT also stops the host it started, so OBS browser sources pointing at it go blank. The tray icon's menu has Open SCOUT, the overlay switch and Quit SCOUT.</p>
   </div>
  </section>;
 }

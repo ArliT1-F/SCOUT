@@ -194,7 +194,7 @@ export function AppHome({embedded=false,onOpenTab}:{embedded?:boolean;onOpenTab?
    <div className="lh-body">
     <div className="lh-card lh-hero">
      <h2 style={{color:'#fff',fontSize:15,textTransform:'none',letterSpacing:0}}>Welcome, operator</h2>
-     <p>{embedded?<>Everything for the broadcast is in this window — pick a section on the left. OBS reads the transparent overlay from <code>{hostUrl}/obs</code> for as long as SCOUT is running; minimise this window rather than closing it during a broadcast.</>:<>Everything for the broadcast lives here and in the control panel. The transparent <code>/obs</code> overlay is served by the host for as long as it runs.</>}</p>
+     <p>{embedded?<>Everything for the broadcast is in this window — pick a section on the left. OBS reads the transparent overlay from <code>{hostUrl}/obs</code> for as long as SCOUT is running. Closing this window keeps SCOUT in the system tray; quit it from the tray icon.</>:<>Everything for the broadcast lives here and in the control panel. The transparent <code>/obs</code> overlay is served by the host for as long as it runs.</>}</p>
      <div className="lh-steps">
       <div className={`lh-step ${account?.status==='approved'?'done':''}`}><b>1</b><div><div style={{fontWeight:700,fontSize:12}}>{account?.status==='approved'?'✓ Account connected':account?.status==='revoked'?'Access revoked':account?'Application in review':'Sign in'}</div><div style={{color:'#9a8eac',fontSize:11}}>{account?.email||'Whitelisted accounts only'}</div></div></div>
       <div className={`lh-step ${hostOk?'done':''}`}><b>2</b><div><div style={{fontWeight:700,fontSize:12}}>Host running</div><div style={{color:'#9a8eac',fontSize:11}}>{hostOk?'Online':'Starting…'}</div></div></div>
