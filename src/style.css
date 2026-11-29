@@ -71,7 +71,7 @@ input,select{background:var(--bg-soft);border:1px solid var(--line);border-radiu
 .header-right{display:flex;align-items:center;gap:20px}
 .local-pill{font-size:8px;letter-spacing:1px;color:var(--text-dim);display:flex;align-items:center;gap:7px}
 .header-separator{width:1px;height:22px;background:var(--line)}
-.help{width:22px;height:22px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;font-size:11px;color:var(--text-dim);cursor:pointer}
+.help{width:22px;height:22px;padding:0;background:transparent;font-family:inherit;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;font-size:11px;color:var(--text-dim);cursor:pointer}
 .content{padding:30px 34px 0}
 .page-title{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:28px}
 .eyebrow{font-size:8px;letter-spacing:3px;color:var(--accent);font-weight:700;margin-bottom:9px}
@@ -1413,3 +1413,40 @@ input,select{background:var(--bg-soft);border:1px solid var(--line);border-radiu
 .map-rotation-options p{grid-column:1/-1;margin:0}
 .map-rotation-options label{display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer}
 .map-rotation-options input[type=checkbox]{width:16px;height:16px;min-height:0;padding:0;accent-color:var(--accent)}
+/* The sidebar's workspace card opens Match setup: a real button, styled as the card it was. */
+button.workspace{width:100%;color:var(--text);font:inherit;font-size:11px;text-align:left;cursor:pointer}
+button.workspace:hover{border-color:var(--accent-deep);background:var(--bg-hover)}
+/* The desktop overlay switch in the header (src/desktop-panel.tsx): always one click away. */
+.overlay-switch{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--bg-soft);color:var(--text-dim);font:inherit;font-size:10px;font-weight:700;letter-spacing:.6px;padding:6px 11px;border-radius:20px;cursor:pointer;white-space:nowrap}
+.overlay-switch.on{border-color:var(--accent-deep);color:var(--accent-bright)}
+.overlay-switch.off{color:var(--text-faint)}
+.overlay-switch:hover:not(:disabled){background:var(--bg-hover)}
+.overlay-switch:disabled{opacity:.5;cursor:default}
+.overlay-switch-dot{width:6px;height:6px;border-radius:50%;background:var(--text-faint)}
+.overlay-switch.visible .overlay-switch-dot{background:var(--ok);box-shadow:0 0 0 3px rgba(61,214,140,.15)}
+/* Desktop app section */
+.desktop-body{padding:18px 20px 20px}
+.desktop-body .section-label{margin-top:22px}
+.desktop-overlay{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:16px 18px;border:1px solid var(--line);border-radius:8px;background:var(--bg-soft)}
+.desktop-overlay-text small{font-size:8px;letter-spacing:1px;color:var(--text-faint)}
+.desktop-overlay-text b{display:block;font-size:22px;margin:3px 0 4px}
+.desktop-overlay-text p{margin:0;color:var(--text-dim);font-size:11px;line-height:1.6}
+.desktop-facts{display:flex;gap:14px;margin-top:6px!important}
+.desktop-facts span{font-size:9px;letter-spacing:.4px;color:var(--text-faint)}
+.desktop-body .info-note{margin:14px 0 0}
+.info-note.warn{border-left-color:var(--warn);background:#221b10}
+.hotkey-list{display:flex;flex-direction:column;gap:2px;margin-top:8px}
+.hotkey-list.disabled{opacity:.5}
+.hotkey-field{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
+.hotkey-field b{font-size:11px;font-weight:600;display:block}
+.hotkey-field small{font-size:9px;color:var(--text-faint);display:block;margin-top:3px}
+.hotkey-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hotkey-controls kbd{min-width:110px;text-align:center;font:600 11px/1 ui-monospace,SFMono-Regular,Consolas,monospace;padding:7px 10px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;background:var(--bg);color:var(--text)}
+.hotkey-controls kbd.listening{border-color:var(--accent);color:var(--accent-bright);animation:hotkey-pulse 1.2s ease-in-out infinite}
+@keyframes hotkey-pulse{50%{box-shadow:0 0 0 3px rgba(217,112,194,.18)}}
+.hotkey-status{font-size:9px;font-weight:700;letter-spacing:.4px;padding:3px 7px;border-radius:3px}
+.hotkey-status.ok{background:#1a2a1c;color:var(--ok)}
+.hotkey-status.bad{background:#33191d;color:var(--bad)}
+.desktop-hint{display:flex;align-items:center;gap:7px;margin:12px 0 0;font-size:10px;color:var(--text-faint)}
+.desktop-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+@media(max-width:720px){.desktop-overlay{flex-direction:column;align-items:stretch}.overlay-switch span{display:none}}

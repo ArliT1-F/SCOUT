@@ -13,6 +13,7 @@ gsi_token.txt
 cs2_cfg_dir.txt
 config/operators.json
 config/overlay.json
+config/shell.json
 # Closed-beta accounts and this installation's launcher link (server/beta.ts)
 config/beta/
 public/uploads/*

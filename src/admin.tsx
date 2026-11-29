@@ -1,3 +1,4 @@
+import {NumberInput} from './number-input';
 import React,{useEffect,useRef,useState} from 'react';
 import {ArrowDown,ArrowUp,Image as ImageIcon,Plus,Save,Trash2,Upload,X} from 'lucide-react';
 import {emptyPlayer,MAX_SPONSORS,SPONSOR_CAPTION,SPONSORS_DEFAULT,type ScoutConfig,type TeamConfig,type MapConfig,type BracketMatch,type SponsorsConfig} from '../server/config';
@@ -224,8 +225,8 @@ export function MatchEditor({config,onChange,mapRotation=MAP_NAMES}:{config:Scou
    <label className="field"><span>EVENT NAME</span><input value={config.event.name} maxLength={120} placeholder="Campus Cup 2025" onChange={event=>onChange({...config,event:{...config.event,name:event.target.value}})}/></label>
    <label className="field"><span>STAGE</span><input value={config.event.stage} maxLength={120} placeholder="Grand final" onChange={event=>onChange({...config,event:{...config.event,stage:event.target.value}})}/></label>
    <label className="field"><span>FORMAT</span><select value={config.format} onChange={event=>onChange({...config,format:event.target.value as ScoutConfig['format']})}><option value="bo1">Best of 1</option><option value="bo3">Best of 3</option><option value="bo5">Best of 5</option></select></label>
-   <label className="field"><span>MR (ROUNDS / HALF)</span><input type="number" min={1} max={30} value={config.mr} onChange={event=>onChange({...config,mr:Number(event.target.value)||12})}/></label>
-   <label className="field"><span>OT (ROUNDS / OT HALF)</span><input type="number" min={1} max={15} value={config.otMr} onChange={event=>onChange({...config,otMr:Number(event.target.value)||3})}/></label>
+   <label className="field"><span>MR (ROUNDS / HALF)</span><NumberInput min={1} max={30} value={config.mr} onValue={value=>onChange({...config,mr:Math.max(1,Math.min(30,Math.round(value||12)))})}/></label>
+   <label className="field"><span>OT (ROUNDS / OT HALF)</span><NumberInput min={1} max={15} value={config.otMr} onValue={value=>onChange({...config,otMr:Math.max(1,Math.min(15,Math.round(value||3)))})}/></label>
   </div>
   <div className="section-label map-series-label">MAP SERIES</div>
   <div className="map-rows">
@@ -291,7 +292,7 @@ export function SponsorEditor({config,onChange}:{config:ScoutConfig;onChange:Dra
   <div className="form-grid">
    <label className="toggle-field"><input type="checkbox" checked={sponsors.showOnHud} onChange={event=>patch(next=>{next.showOnHud=event.target.checked})}/><span>Show on the HUD</span></label>
    <label className="toggle-field"><input type="checkbox" checked={sponsors.showOnBreak} onChange={event=>patch(next=>{next.showOnBreak=event.target.checked})}/><span>Show on the break screen</span></label>
-   <label className="field"><span>SECONDS PER LOGO</span><input type="number" min={3} max={120} value={sponsors.rotateSeconds} onChange={event=>patch(next=>{next.rotateSeconds=Math.max(3,Math.min(120,Math.round(Number(event.target.value)||10)))})}/></label>
+   <label className="field"><span>SECONDS PER LOGO</span><NumberInput min={3} max={120} value={sponsors.rotateSeconds} onValue={value=>patch(next=>{next.rotateSeconds=Math.max(3,Math.min(120,Math.round(value||10)))})}/></label>
    <label className="field"><span>BREAK SCREEN CAPTION</span><input value={sponsors.caption} maxLength={40} placeholder={SPONSOR_CAPTION} onChange={event=>patch(next=>{next.caption=event.target.value})}/></label>
   </div>
   <div className="section-label map-series-label">SPONSORS · {withLogo} OF {sponsors.items.length} READY</div>
@@ -414,7 +415,7 @@ export function RadarsEditor({radars,seriesMaps,onChange,onSave,dirty}:{radars:R
    <button type="button" className="button primary" disabled={!dirty||invalid} onClick={onSave} title={invalid?'Fix the highlighted calibration fields first':undefined}><Save size={14}/>Save radars</button>
   </div>
   <div className="radars-meta">
-   <label className="field"><span>OVERVIEW PIXEL SIZE</span><input type="number" min={1} value={overviewSize} onChange={event=>onChange({...radars,overviewSize:Number(event.target.value)||1024})}/></label>
+   <label className="field"><span>OVERVIEW PIXEL SIZE</span><NumberInput min={1} value={overviewSize} onValue={value=>onChange({...radars,overviewSize:value&&value>0?value:1024})}/></label>
    <p className="radars-note">Images render inside the square radar panel; 1024 × 1024 matches the official overviews. Uploaded images live under <code>uploads/radars/</code> and are pruned when replaced.</p>
   </div>
   <div className="section-label map-series-label">MAP RADARS · {entries.length}</div>
@@ -423,10 +424,10 @@ export function RadarsEditor({radars,seriesMaps,onChange,onSave,dirty}:{radars:R
     <ImageUpload kind="radar" value={map.image||`radars/${name}.png`} title={name} onChange={path=>update(name,{image:path})}/>
     <div className="radar-fields">
      <label className="field"><span>MAP</span><input list="scout-radar-names" value={name} maxLength={64} onChange={event=>rename(name,event.target.value)}/></label>
-     <label className="field"><span>POS X</span><input type="number" value={map.posX} onChange={event=>update(name,{posX:Number(event.target.value)})}/></label>
-     <label className="field"><span>POS Y</span><input type="number" value={map.posY} onChange={event=>update(name,{posY:Number(event.target.value)})}/></label>
-     <label className="field"><span>SCALE</span><input type="number" step="0.01" value={map.scale} onChange={event=>update(name,{scale:Number(event.target.value)})}/>{!(map.scale>0)&&<small className="field-error">Scale must be greater than 0</small>}</label>
-     <label className="field"><span>SIZE (OPTIONAL)</span><input type="number" min={1} value={map.size??''} placeholder={String(overviewSize)} onChange={event=>update(name,{size:event.target.value===''?undefined:Number(event.target.value)})}/></label>
+     <label className="field"><span>POS X</span><NumberInput value={map.posX} onValue={value=>update(name,{posX:value??0})}/></label>
+     <label className="field"><span>POS Y</span><NumberInput value={map.posY} onValue={value=>update(name,{posY:value??0})}/></label>
+     <label className="field"><span>SCALE</span><NumberInput step="0.01" value={map.scale} onValue={value=>update(name,{scale:value??0})}/>{!(map.scale>0)&&<small className="field-error">Scale must be greater than 0</small>}</label>
+     <label className="field"><span>SIZE (OPTIONAL)</span><NumberInput allowEmpty min={1} value={map.size} placeholder={String(overviewSize)} onValue={value=>update(name,{size:value})}/></label>
     </div>
     <button type="button" className="icon-button danger" title="Remove radar" onClick={()=>remove(name)}><Trash2 size={14}/></button>
    </div>)}

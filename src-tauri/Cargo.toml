@@ -15,6 +15,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-global-shortcut = "2"
+# A second launch focuses the running app instead of starting a second overlay whose hotkeys would be refused.
+tauri-plugin-single-instance = "2"
 scout-shell-core = { path = "core" }
 
 [features]

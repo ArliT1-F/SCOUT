@@ -67,6 +67,7 @@ that builds.
   installer actually lands on.
 
 What is *not* automated, and is worth doing by hand once per release on a real machine: install it,
-confirm the shortcuts, confirm the launcher opens the operator panel and that `F8`/`F9`/`Ctrl+Shift+F8`
-behave, and confirm a GSI push from CS2 shows up. `src-tauri/verify/run.sh` and the checklist in
+confirm the shortcuts, confirm the icon opens exactly one SCOUT window (a second launch focuses it), that the
+**Overlay** switch in the app hides and shows the overlay over CS2, that `F8`/`F9`/`Ctrl+Shift+F8` behave and a
+changed shortcut in **Desktop app** takes effect, that closing the window quits SCOUT, and confirm a GSI push from CS2 shows up. `src-tauri/verify/run.sh` and the checklist in
 `src-tauri/README.md` exist for the parts of the shell that only a Windows desktop can prove.

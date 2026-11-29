@@ -67,7 +67,10 @@ test('packaging refuses console-only installers before doing any build work',()=
  assert.equal(run.status,1);assert.match(run.stderr,/Windows installers must include the GUI/);
  const build=readFileSync('scripts/build-installer.mjs','utf8');assert.doesNotMatch(build,/allowFailure:true/);
  const iss=readFileSync('installer/scout.iss','utf8');assert.match(iss,/#error "Missing scout-shell.exe/);
- const main=readFileSync('src-tauri/src/main.rs','utf8');assert.match(main,/command.creation_flags\(0x0800_0000\)/);assert.match(main,/"app dashboard"/);
+ const main=readFileSync('src-tauri/src/main.rs','utf8');assert.match(main,/command.creation_flags\(0x0800_0000\)/);assert.match(main,/address\.set_path\("\/app"\)/);
+ // One app window: the dashboard and the control panel are pages of the same window, not two windows.
+ assert.doesNotMatch(main,/PANEL_LABEL/);assert.match(main,/tauri_plugin_single_instance::init/);
+ assert.match(main,/CloseRequested/,'closing the app window quits SCOUT instead of leaving a hidden overlay process');
  for(const line of iss.split('\n').filter(line=>/Name: "\{(?:group|autodesktop)\}\\SCOUT";/.test(line)))assert.match(line,/Filename: "\{app\}\\host\\scout-shell.exe"/);
 });
 

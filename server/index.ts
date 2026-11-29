@@ -39,6 +39,7 @@ import {createAccountService} from './account-service.js';
 import {supabaseConfiguration} from './supabase-store.js';
 import {forwardAsyncErrors} from './async-routes.js';
 import {Logbook,mask} from './logbook.js';
+import {ShellControl,ShellSettingsError,SHELL_COMMANDS,type ShellCommand} from './shell.js';
 // The host log the app's Host log panel shows (server/logbook.ts). Captured before anything else runs,
 // so start-up lines are in it too; every secret the host knows is masked before a line is kept.
 const extraSecrets:Array<()=>string>=[];
@@ -106,6 +107,8 @@ const panel=new PanelAuth({
 });
 const lease=new ControlLease();
 const audit=new AuditTrail('recordings');await audit.load();
+// The desktop shell's switches (server/shell.ts): the overlay on/off, its hotkeys, and the shell's own report.
+const shell=await new ShellControl().load();
 const recorder=new GsiRecorder('recordings');await recorder.initialize(process.env.LOG_GSI==='1');
 const archives=new MatchArchiveStore('recordings/matches.json');await archives.load();
 // ---- Closed beta (server/beta.ts): who may download the launcher, and which installation belongs
@@ -303,6 +306,8 @@ function isProtected(req:express.Request){
  if(!routePath.startsWith('/api/')) return false;
  if(req.method==='GET'||req.method==='HEAD'||req.method==='OPTIONS') return false;
  if(routePath==='/api/session') return false;
+ // The desktop shell's check-in has its own gate (loopback socket, no browser Origin): see the route.
+ if(routePath==='/api/shell/heartbeat') return false;
  // The closed beta's public doors (server/beta.ts). An applicant has no panel authority by
  // definition, and an account session is its own credential — on a hosted deployment there is no
  // panel session at all. These routes carry their own same-origin check and their own throttles.
@@ -489,7 +494,7 @@ server.on('upgrade',(req,socket,head)=>{
  }
  wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));
 });
-function snapshot(session?:PanelSessionView){const active=archives.active;return {state:store.state,lastSeen:store.lastSeen,revision:store.revision,serverTime:Date.now(),config,controls,layout,overlay,lease:lease.view(session?.principalId||undefined),recording:recorder.status,archive:active?{id:active.id,name:active.name,startedAt:active.startedAt,eventCount:active.events.length}:null,gsi:feed.snapshot(),events:events.snapshot(),sides:store.revision?sides.resolve(store.state,config):configSides(config),series:seriesState(store.state,config),radars,obs:{config:obsConfig,status:obs.status()},...(session?{session}:{}),platform:{settings:platform.settings,activeTournamentId:platform.data.activeTournamentId}}}
+function snapshot(session?:PanelSessionView){const active=archives.active;return {state:store.state,lastSeen:store.lastSeen,revision:store.revision,serverTime:Date.now(),config,controls,layout,overlay,lease:lease.view(session?.principalId||undefined),recording:recorder.status,archive:active?{id:active.id,name:active.name,startedAt:active.startedAt,eventCount:active.events.length}:null,gsi:feed.snapshot(),events:events.snapshot(),sides:store.revision?sides.resolve(store.state,config):configSides(config),series:seriesState(store.state,config),radars,obs:{config:obsConfig,status:obs.status()},...(session?{session}:{}),platform:{settings:platform.settings,activeTournamentId:platform.data.activeTournamentId},shell:shell.view()}}
 function broadcast(){const data=JSON.stringify(snapshot()); for(const client of wss.clients) if(client.readyState===WebSocket.OPEN){if(client.bufferedAmount>1e6) client.terminate(); else client.send(data)}}
 // The first snapshot of a connection carries *that* connection's session view, so the panel knows
 // whether it is local, remote, authenticated and when its session expires without a second request.
@@ -1152,6 +1157,45 @@ app.get('/api/logs',(req,res)=>{
  if(!privateRead(req,res,'view-audit'))return;
  const after=Number(req.query.after)||0;
  res.json({entries:logbook.since(after)});
+});
+// ---- The desktop shell (server/shell.ts). The app switches the overlay and sets its hotkeys here;
+// the shell picks the change up on its next check-in, within a second.
+app.get('/api/shell',(req,res)=>{if(!signedInRead(req,res))return;res.json(shell.view())});
+app.put('/api/shell',async(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ if(!permit(res,'control'))return;
+ const before=shell.current;
+ try{
+  const view=await shell.update(req.body);
+  const after=view.settings;
+  const what=before.overlay!==after.overlay?`overlay ${after.overlay?'on':'off'}`:'desktop shortcuts changed';
+  audit.record(accessPrincipal(res),'shell.update',what);
+  console.log(`[shell] ${what} (from the app)`);
+  broadcast();res.json(view);
+ }catch(error:any){
+  if(error instanceof ShellSettingsError){res.status(400).json({error:error.message,code:'invalid-shell-settings'});return}
+  res.status(500).json({error:`The desktop settings could not be saved: ${error?.message||'unknown error'}.`});
+ }
+});
+app.post('/api/shell/command',(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ const command=String(req.body?.command||'') as ShellCommand;
+ if(!SHELL_COMMANDS.includes(command)){res.status(400).json({error:'Unknown desktop command.',code:'invalid-command'});return}
+ if(command==='quit'?!ownerOnly(res):!permit(res,'control'))return;
+ if(!shell.connected()){res.status(409).json({error:'The SCOUT desktop app is not running on this host, so there is nothing to send that to.',code:'shell-offline'});return}
+ shell.queue(command);
+ audit.record(accessPrincipal(res),'shell.command',command);
+ res.json({queued:command});
+});
+// Only the shell on this very machine checks in: a loopback socket, and no Origin header — every
+// browser sends one with a POST, so no web page (not even one on this PC) can pose as the shell.
+app.post('/api/shell/heartbeat',async(req,res)=>{
+ if(!isLoopbackAddress(req.socket.remoteAddress)||req.get('origin')){res.status(403).json({error:'Only the SCOUT desktop app on this machine checks in here.',code:'not-the-shell'});return}
+ const wasConnected=shell.connected();
+ const {reply,changed}=await shell.heartbeat(req.body);
+ if(!wasConnected) console.log(`[shell] the SCOUT desktop app connected (version ${shell.view().report?.version||'unknown'})`);
+ if(changed) broadcast();
+ res.type('text/plain').send(reply);
 });
 app.get('/api/cs2',async(req,res)=>{
  if(!signedInRead(req,res))return;

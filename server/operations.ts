@@ -99,7 +99,7 @@ export class RequestLog {
   for(const entry of recent){
    if(entry.status>=500) byClass.serverError++;
    else if(entry.status>=400) byClass.clientError++;
-   else if(entry.status>=300) byClass.redirect++;
+   else if(entry.status>=300&&entry.status!==304) byClass.redirect++; // 304 is a cache hit, not a redirect
    else byClass.ok++;
   }
   const top=[...this.counters.entries()].map(([route,count])=>({path:route,count})).sort((a,b)=>b.count-a.count).slice(0,8);

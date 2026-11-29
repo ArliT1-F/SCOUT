@@ -78,7 +78,7 @@
           <button class="btn" id="btn-copy-obs"><i>⧉</i><div><b>Copy OBS URL</b><br><small>Browser Source 1920×1080</small></div></button>
           <button class="btn" id="btn-setup"><i>⚙</i><div><b>Setup guide</b><br><small>CS2 cfg + OBS steps</small></div></button>
         </div>
-        <p style="margin-top:10px">Shortcuts: <b>F9</b> show/hide panel window · <b>F8</b> overlay on/off · <b>Ctrl+Shift+F8</b> quit</p>
+        <p style="margin-top:10px">Default shortcuts: <b>F8</b> overlay on/off · <b>F9</b> hide/show this window · <b>Ctrl+Shift+F8</b> quit — change them, or switch the overlay, in the app's <b>Desktop app</b> section</p>
       </div>
 
       <div class="card">
@@ -114,7 +114,7 @@
 
       <div class="card">
         <h2>Need help?</h2>
-        <p>1. CS2 → Fullscreen Windowed, join as Observer/GOTV.<br>2. OBS → Game Capture (cs2.exe) + Browser Source <code>/obs</code> 1920×1080.<br>3. Shell → Press <b>F8</b> over CS2.</p>
+        <p>1. CS2 → Fullscreen Windowed, join as Observer/GOTV.<br>2. OBS → Game Capture (cs2.exe) + Browser Source <code>/obs</code> 1920×1080.<br>3. Overlay → the <b>Overlay</b> switch at the top of the app (or <b>F8</b>).</p>
         <div class="row">
           <button class="mini" id="btn-docs">Docs</button>
           <button class="mini" id="btn-log">Open log</button>
@@ -168,10 +168,11 @@ async function check() {
     if (link?.link?.pending?.userCode) { $('link-code').textContent = link.link.pending.userCode; $('link-url').textContent = hostUrl+'/login?link='+link.link.pending.userCode; }
   } catch {}
 }
-$('btn-panel').onclick = () => window.open(hostUrl+'/', '_blank');
+// In this same window: SCOUT is one window, not a launcher that spawns others.
+$('btn-panel').onclick = () => location.assign(hostUrl+'/#overview');
 $('btn-obs').onclick = () => window.open(hostUrl+'/obs?checker=1', '_blank');
 $('btn-copy-obs').onclick = async () => { await navigator.clipboard.writeText(hostUrl+'/obs'); $('btn-copy-obs').innerHTML='<i>✓</i><div><b>Copied!</b><br><small>'+hostUrl+'/obs</small></div>'; setTimeout(()=>location.reload(),1200); };
-$('btn-setup').onclick = () => window.open(hostUrl+'/', '_blank');
+$('btn-setup').onclick = () => location.assign(hostUrl+'/#setup-guide');
 $('btn-start-link').onclick = async () => { await fetch(hostUrl+'/api/beta/link/start', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({label:navigator.platform})}); check(); };
 $('btn-copy-link').onclick = async () => { const c=$('link-code').textContent.trim(); if(c && c!=='—') await navigator.clipboard.writeText(c); };
 $('btn-docs').onclick = () => window.open('https://github.com/ArliT1-F/SCOUT','_blank');
