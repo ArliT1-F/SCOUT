@@ -1605,3 +1605,19 @@ button.workspace:hover{border-color:var(--accent-deep);background:var(--bg-hover
 .hud[data-layout=arena] .roster .player{font-size:.92em}
 .hud[data-layout=arena] .roster .player *{white-space:nowrap}
 .hud[data-layout=compact] .radar{top:72px}
+/* Marker sizes follow the radar's size (--marker, set by src/radar-view.tsx: ~8 px on the 300 px HUD
+   radar, at most 14 px), so the players never hide the map. These rules come last and win over the
+   fixed sizes above. */
+.radar .dot{width:var(--marker,8px);height:var(--marker,8px);margin:calc(var(--marker,8px) / -2) 0 0 calc(var(--marker,8px) / -2);box-shadow:0 0 0 1.5px var(--theme-panel-solid,#100b16)}
+.radar .dot.observed{width:calc(var(--marker,8px) * 1.35);height:calc(var(--marker,8px) * 1.35);margin:calc(var(--marker,8px) * -.675) 0 0 calc(var(--marker,8px) * -.675);box-shadow:0 0 0 1.5px var(--theme-panel-solid,#100b16),0 0 0 3px var(--text,#f2eef5)}
+.radar .dot em{font-size:calc(var(--marker,8px) * .62)}
+.radar .dot b{border-left-width:calc(var(--marker,8px) * .32);border-right-width:calc(var(--marker,8px) * .32);border-bottom-width:calc(var(--marker,8px) * .85);margin:calc(var(--marker,8px) * -.42) 0 0 calc(var(--marker,8px) * -.32)}
+.radar .dot.damaged{outline-width:2px}
+.radar .dot.shooting::after{inset:calc(var(--marker,8px) * -.5)}
+.radar .dot.bomb-carrier::before{inset:calc(var(--marker,8px) * -.4);border-width:1.5px}
+.radar .dot.dead{width:var(--marker,8px);height:var(--marker,8px);margin:calc(var(--marker,8px) / -2) 0 0 calc(var(--marker,8px) / -2);box-shadow:none}
+.radar .dot.dead::before,.radar .dot.dead::after{width:var(--marker,8px);height:2px;margin:-1px 0 0 calc(var(--marker,8px) / -2)}
+.radar .bomb{width:calc(var(--marker,8px) * .8);height:calc(var(--marker,8px) * .8);margin:calc(var(--marker,8px) * -.4) 0 0 calc(var(--marker,8px) * -.4)}
+.radar .nade{width:calc(var(--marker,8px) * .6);height:calc(var(--marker,8px) * .6);margin:calc(var(--marker,8px) * -.3) 0 0 calc(var(--marker,8px) * -.3);box-shadow:0 0 0 1px var(--theme-panel-solid,#100b16)}
+.radar .nade-smoke.deployed{width:calc(var(--marker,8px) * 2.4);height:calc(var(--marker,8px) * 2.4);margin:calc(var(--marker,8px) * -1.2) 0 0 calc(var(--marker,8px) * -1.2);border-width:1px}
+.radar .nade-fire.deployed{width:calc(var(--marker,8px) * 2);height:calc(var(--marker,8px) * 2);margin:calc(var(--marker,8px) * -1) 0 0 calc(var(--marker,8px) * -1);border-width:1px}

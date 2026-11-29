@@ -11,7 +11,7 @@ export type ZIndicator='none'|'color'|'scale';
 /** How the radar looks and behaves (config/radars.json `display`): one set for every map. */
 export interface RadarDisplay {background:string;opacity:number;autozoom:boolean;zIndicator:ZIndicator;advisories:boolean;slotNumbers:boolean;buyzones:boolean;splitLevels:boolean}
 /** `background`: 'theme' (the overlay theme's panel colour), 'transparent', or a #rrggbb colour at `opacity`. */
-export const DEFAULT_RADAR_DISPLAY:RadarDisplay={background:'theme',opacity:0.91,autozoom:false,zIndicator:'none',advisories:true,slotNumbers:true,buyzones:true,splitLevels:true};
+export const DEFAULT_RADAR_DISPLAY:RadarDisplay={background:'theme',opacity:0.91,autozoom:false,zIndicator:'none',advisories:true,slotNumbers:false,buyzones:true,splitLevels:true};
 export interface RadarConfig {overviewSize?:number;maps?:Record<string,Partial<RadarCalibration>>;display?:Partial<RadarDisplay>}
 export interface RadarDot {
  steamid:string;name:string;side:'CT'|'T';u:number;v:number;yaw?:number;alive:boolean;observed:boolean;color?:string;

@@ -21,7 +21,8 @@ export const radarDisplaySchema=z.object({
  autozoom:z.boolean().default(false),
  zIndicator:z.enum(['none','color','scale']).default('none'),
  advisories:z.boolean().default(true),
- slotNumbers:z.boolean().default(true),
+ // Off by default: on a small radar the numbers make the dots too big to see the map.
+ slotNumbers:z.boolean().default(false),
  buyzones:z.boolean().default(true),
  splitLevels:z.boolean().default(true),
 }).strip();

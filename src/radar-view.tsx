@@ -1,4 +1,4 @@
-import React, {useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import type {MatchState} from '../server/state';
 import type {ResolvedSides} from '../server/sides';
 import {
@@ -86,10 +86,26 @@ export function RadarPanel({state,sides,radars,pos,nameOf,now=Date.now(),layout=
  // One memory of the last snapshots per radar: shooting and damage are differences between packets.
  const moments=useRef(new RadarMoments());
  useMemo(()=>{moments.current.observe(state,now)},[state]); // eslint-disable-line react-hooks/exhaustive-deps
+ // Markers are sized from the radar's own size, so a dot is a dot on the 300 px HUD radar and on a
+ // full-screen radar window alike — never a disc covering half the map.
+ const box=useRef<HTMLDivElement>(null);
+ const [side,setSide]=useState(300);
+ useEffect(()=>{
+  const node=box.current;
+  if(!node) return;
+  const measure=()=>{const wide=node.classList.contains('split-side');const width=wide?node.clientWidth/2:node.clientWidth;const value=Math.min(width,node.clientHeight||width);if(value>0) setSide(value)};
+  measure();
+  if(typeof ResizeObserver==='undefined') return;
+  const observer=new ResizeObserver(measure);observer.observe(node);
+  return ()=>observer.disconnect();
+ },[]);
  if(!cal) return null;
+ const marker=Math.round(Math.min(14,Math.max(6,side*0.028))*10)/10;
  const colors=sides?{CT:sides.CT.color,T:sides.T.color}:undefined;
  const {dots,bomb,grenades}=radarPoints(state,cal,{colors});
  const advisory=display.advisories?radarAdvisory(state):{kind:'none' as const};
+ // Slot numbers only where a dot is big enough to carry one legibly.
+ const shown={...display,slotNumbers:display.slotNumbers&&marker>=12};
  // The floor a piece of utility or the bomb is on, by its height, like the players.
  const lower=cal.levels?.find(level=>level.image)||undefined;
  const split=!!(display.splitLevels&&lower);
@@ -101,11 +117,11 @@ export function RadarPanel({state,sides,radars,pos,nameOf,now=Date.now(),layout=
  const buyzones=display.buyzones&&cal.buyzones&&(state.round?.phase==='freezetime'||state.phase_countdowns?.phase==='freezetime')?cal.buyzones:undefined;
  const mainDots=dots.filter(dot=>!onLower(dot.level));
  const advisoryText=advisory.kind!=='none'?`${advisory.slot!==undefined?advisory.slot+' · ':''}${ADVISORY_LABEL[advisory.kind]}`:'';
- return <div className={'radar'+(cal.image?' with-image':'')+(split?' split split-'+layout:'')+(className?' '+className:'')} style={{...pos,...(background(display)?{background:background(display)}:{})}}>
+ return <div className={'radar'+(cal.image?' with-image':'')+(split?' split split-'+layout:'')+(className?' '+className:'')} ref={box} style={{...pos,['--marker' as any]:marker+'px',...(background(display)?{background:background(display)}:{})}}>
   <Pane image={cal.image} dots={mainDots} grenades={grenades.filter(nade=>!onLower(nadeLevel(nade.id)))} bomb={bomb&&!onLower(bombLevel)?bomb:undefined} buyzones={buyzones}
-   display={display} moments={moments.current} now={now} nameOf={nameOf} lowerMarked={!split} className="radar-main" label={split?'UPPER':undefined}/>
+   display={shown} moments={moments.current} now={now} nameOf={nameOf} lowerMarked={!split} className="radar-main" label={split?'UPPER':undefined}/>
   {split&&<Pane image={lower!.image} dots={dots.filter(dot=>onLower(dot.level))} grenades={grenades.filter(nade=>onLower(nadeLevel(nade.id)))} bomb={bomb&&onLower(bombLevel)?bomb:undefined}
-   display={display} moments={moments.current} now={now} nameOf={nameOf} lowerMarked={false} className="radar-lower" label={lower!.name.toUpperCase()}/>}
+   display={shown} moments={moments.current} now={now} nameOf={nameOf} lowerMarked={false} className="radar-lower" label={lower!.name.toUpperCase()}/>}
   {advisoryText&&<span className={'radar-advisory advisory-'+advisory.kind+(advisory.side?' '+advisory.side.toLowerCase():'')} title={advisory.name?`${advisory.name} — ${ADVISORY_LABEL[advisory.kind]}`:undefined}><b>{ADVISORY_ICON[advisory.kind]}</b>{advisoryText}</span>}
   {showLabel&&<span className="radar-label">{state.map?.name?.replace('de_','').toUpperCase()||'—'}<small>{dots.length} TRACKED{grenades.length>0?` · ${grenades.length} NADE${grenades.length===1?'':'S'}`:''}</small></span>}
  </div>;
