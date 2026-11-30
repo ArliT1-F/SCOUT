@@ -1,4 +1,5 @@
 import {DocsPage} from './docs-page';
+import {LooksSection,ArmorySection} from './site-flare';
 import React,{useEffect,useState} from 'react';
 import {ScoutMark} from './logo';
 import {Archive as ArchiveIcon,ArrowRight,ArrowUpRight,Check,ChevronRight,CircleCheck,Copy,Download,Gamepad2,KeyRound,Layers,LayoutDashboard,Link2,Loader2,LogIn,Monitor,Menu,X,Play,ChevronDown,Palette,Radio,RefreshCw,ShieldCheck,SlidersHorizontal,Unplug,Users,Wifi,Zap} from 'lucide-react';
@@ -247,7 +248,7 @@ export function LandingPage(){
   const root=landingRef.current;
   if(!root||typeof IntersectionObserver==='undefined'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){entry.target.classList.add('is-visible');observer.unobserve(entry.target)}},{threshold:.08});
-  root.querySelectorAll('.site-section-head,.site-card,.site-step,.site-map-chip,.landing-benefit,.landing-price,.site-final').forEach((node,index)=>{
+  root.querySelectorAll('.site-section-head,.site-card,.site-step,.site-map-chip,.site-looks-frame,.landing-benefit,.landing-price,.site-final').forEach((node,index)=>{
    (node as HTMLElement).style.setProperty('--reveal-delay',`${index%3*65}ms`);
    node.classList.add('reveal-ready');observer.observe(node);
   });
@@ -330,6 +331,7 @@ export function LandingPage(){
      </div>
     </div>
    </section>
+   <LooksSection/>
    <section className="site-section site-maps" id="maps">
     <img loading="lazy" decoding="async" className="site-scatter scatter-m4" src="/assets/m4a1-s.png" alt="" aria-hidden="true"/>
     <div className="site-section-head"><h2>Nine maps included</h2><p>Each one comes with artwork for the map scenes and a calibrated radar. Adding a workshop map takes one config entry.</p></div>
@@ -341,6 +343,7 @@ export function LandingPage(){
      {showAllMaps?'Show fewer maps':`Show all ${MAP_POOL.length===9?'nine':MAP_POOL.length} maps`}<ChevronDown size={14} className={showAllMaps?'flipped':''}/>
     </button>
    </section>
+   <ArmorySection/>
    <section className="site-section landing-benefits" id="benefits">
     <div className="site-section-head"><h2>Who it’s for</h2><p>Mostly people running community events, usually with fewer hands than they’d like.</p></div>
     <div className="landing-benefit-grid">
