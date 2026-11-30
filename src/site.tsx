@@ -1,3 +1,4 @@
+import {DocsPage} from './docs-page';
 import React,{useEffect,useState} from 'react';
 import {ScoutMark} from './logo';
 import {Archive as ArchiveIcon,ArrowRight,ArrowUpRight,Check,ChevronRight,CircleCheck,Copy,Download,Gamepad2,KeyRound,Layers,LayoutDashboard,Link2,Loader2,LogIn,Monitor,Menu,X,Play,ChevronDown,Palette,Radio,RefreshCw,ShieldCheck,SlidersHorizontal,Unplug,Users,Wifi,Zap} from 'lucide-react';
@@ -29,7 +30,7 @@ import type {PanelSessionView} from '../server/auth';
 //      shown with a banner that says what it is.
 //   3. The launcher download is behind the account: a pending applicant sees what they are waiting
 //      for, an approved one sees the button.
-export const SITE_ROUTES=['/welcome','/login','/apply','/download','/profile','/privacy','/terms'] as const;
+export const SITE_ROUTES=['/welcome','/login','/apply','/download','/profile','/privacy','/terms','/docs'] as const;
 export type SiteRoute=typeof SITE_ROUTES[number];
 export const isSiteRoute=(path:string):path is SiteRoute=>(SITE_ROUTES as readonly string[]).includes(path);
 // Per-page document metadata (title, description, canonical, robots). The website is an SPA, so the
@@ -45,6 +46,7 @@ export const PAGE_META:Record<SiteRoute,{title:string;description:string;robots:
  '/profile':{title:'Your profile — SCOUT',description:'Your SCOUT account, beta status and linked installations.',robots:'noindex, follow'},
  '/privacy':{title:'Privacy — SCOUT',description:'What SCOUT collects, what never leaves your machine, and how to get your data deleted.',robots:'index, follow'},
  '/terms':{title:'Terms — SCOUT',description:'The terms for using SCOUT and its closed beta.',robots:'index, follow'},
+ '/docs':{title:'Docs — SCOUT',description:'How to run a CS2 broadcast with SCOUT: install, connect CS2, add the overlay to OBS or vMix, set up a match, HUD designs, the radar, Stream Deck and troubleshooting.',robots:'index, follow'},
 };
 export function useDocumentMeta(meta:{title:string;description:string;robots:string}){
  useEffect(()=>{
@@ -133,6 +135,7 @@ export function SiteNav({account,link,onHost=false,section=''}:{account:AccountV
    <a href="/welcome#pricing">Pricing</a>
    <a href="/welcome#how">Setup</a>
    <a href="/welcome#faq">FAQ</a>
+   <a href="/docs">Docs</a>
   </nav>
   <div className="site-nav-actions">
    {/* Phone-width labels: a nav that does not fit is a nav nobody reads. The long label is the
@@ -149,7 +152,7 @@ export function SiteFooter(){
  return <footer className="site-footer">
   <div className="site-footer-brand"><SiteBrand/><p>CS2 broadcast overlays for community tournaments and league nights.</p></div>
   <div className="site-footer-cols">
-   <div><b>Product</b><a href="/welcome#product">What it does</a><a href="/welcome#scenes">Broadcast scenes</a><a href="/welcome#beta">Closed beta</a></div>
+   <div><b>Product</b><a href="/welcome#product">What it does</a><a href="/welcome#scenes">Broadcast scenes</a><a href="/welcome#beta">Closed beta</a><a href="/docs">Documentation</a></div>
    <div><b>Operators</b><a href="/login">Sign in</a><a href="/download">Download</a><a href="/apply">Apply for access</a></div>
    <div><b>Account</b><a href="/profile">Your profile</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
   </div>
@@ -1070,5 +1073,6 @@ export function SiteRouter({route}:{route:SiteRoute}){
  if(route==='/profile') return <ProfilePage/>;
  if(route==='/privacy') return <PrivacyPage/>;
  if(route==='/terms') return <TermsPage/>;
+ if(route==='/docs') return <DocsPage/>;
  return <LoginPage linkCode={linkCode} invite={invite} reset={reset} next={next}/>;
 }
