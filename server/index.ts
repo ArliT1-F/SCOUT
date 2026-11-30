@@ -1154,18 +1154,27 @@ app.post('/api/archive/finish',async(req,res)=>{
  const item=archives.finish();if(!item){res.status(409).json({error:'No match archive is active.'});return}
  await archives.flush();audit.record(accessPrincipal(res),'archive.finish',item.name);broadcast();res.json(item);
 });
-app.get('/api/remote/state',(req,res)=>{if(!privateRead(req,res,'control'))return;const principal=accessPrincipal(res),currentLease=lease.view(principal.id);res.json({controls,lease:currentLease,canControl:!currentLease.holder||currentLease.mine,recording:recorder.status,archive:archives.active?{id:archives.active.id,name:archives.active.name,eventCount:archives.active.events.length}:null,scenes:SCENE_IDS,serverTime:Date.now()})});
+app.get('/api/remote/state',(req,res)=>{if(!privateRead(req,res,'control'))return;const principal=accessPrincipal(res),currentLease=lease.view(principal.id);res.json({controls,lease:currentLease,canControl:!currentLease.holder||currentLease.mine,recording:recorder.status,archive:archives.active?{id:archives.active.id,name:archives.active.name,eventCount:archives.active.events.length}:null,scenes:SCENE_IDS,shell:{overlay:shell.current.overlay,radarWindow:shell.current.radarWindow,connected:shell.connected()},serverTime:Date.now()})});
 const remoteActionSchema=z.object({action:z.string().trim().min(1).max(80),minutes:z.number().int().min(1).max(600).optional()}).strip();
+// The on/off switches a remote (Touch remote, Companion, the Stream Deck plugin) may flip.
+const REMOTE_TOGGLES=['radar','killfeed','lowerThird','economy','winProbability','roundHistory','callouts','techPause','swapped'];
 app.post('/api/remote/action',async(req,res)=>{
  if(!sameOrigin(req)){res.sendStatus(403);return}
  if(!permit(res,'control')||!requireControl(req,res))return;
  const parsed=remoteActionSchema.safeParse(req.body);if(!parsed.success){res.status(400).json({error:'Invalid remote action'});return}
  const action=parsed.data.action;let patch:Partial<Controls>|undefined;
  if(action.startsWith('scene:')&&SCENE_IDS.includes(action.slice(6) as any))patch={scene:action.slice(6) as Controls['scene']};
- else if(action.startsWith('toggle:')&&['radar','killfeed','lowerThird','economy','techPause','swapped'].includes(action.slice(7))){const key=action.slice(7) as keyof Controls;patch={[key]:!controls[key]} as Partial<Controls>}
+ else if(action.startsWith('toggle:')&&REMOTE_TOGGLES.includes(action.slice(7))){const key=action.slice(7) as keyof Controls;patch={[key]:!controls[key]} as Partial<Controls>}
+ // The desktop app's switches (server/shell.ts): the overlay over CS2 and the radar window.
+ else if(action==='desktop:overlay'||action==='desktop:radar'){
+  const field=action==='desktop:overlay'?'overlay':'radarWindow';
+  const view=await shell.update({[field]:!shell.current[field]});
+  audit.record(accessPrincipal(res),'remote.action',action);broadcast();
+  res.json({ok:true,controls,shell:view.settings,lease:lease.view(accessPrincipal(res).id)});return;
+ }
  else if(action==='break.start')patch={scene:'break',breakEndsAt:Date.now()+(parsed.data.minutes||5)*60_000};
  else if(action==='break.stop')patch={scene:controls.scene==='break'?'live':controls.scene,breakEndsAt:null};
- else{res.status(400).json({error:'Unsupported action. Use scene:<id>, toggle:<control>, break.start, or break.stop.'});return}
+ else{res.status(400).json({error:'Unsupported action. Use scene:<id>, toggle:<control>, desktop:overlay, desktop:radar, break.start, or break.stop.'});return}
  const before=controls.scene;await saveControls({...controls,...patch});audit.record(accessPrincipal(res),'remote.action',action);if(controls.scene!==before){void obs.onScoutScene(controls.scene);void vmix.onScoutScene(controls.scene)}res.json({ok:true,controls,lease:lease.view(accessPrincipal(res).id)});
 });
 // Connect CS2 (server/cs2.ts): find CS2's cfg folders and write the Game State Integration file with

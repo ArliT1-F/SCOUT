@@ -1632,3 +1632,29 @@ button.workspace:hover{border-color:var(--accent-deep);background:var(--bg-hover
 .update-progress i{position:absolute;inset:0 auto 0 0;background:var(--accent-deep);transition:width .4s}
 .update-progress span{position:relative;font-size:10px;line-height:18px;padding-left:8px}
 .update-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+/* Go-live checklist (src/checklist.tsx) */
+.checklist-panel{padding:20px 22px 12px}
+.checklist-head{display:flex;align-items:flex-end;gap:18px;margin-bottom:8px}
+.checklist-head>div:first-child{flex:1}
+.checklist-head h2{margin:4px 0 4px;font-size:20px}
+.checklist-head p{margin:0;font-size:11px;color:var(--text-dim)}
+.checklist-meter{width:220px;height:8px;border-radius:4px;background:var(--bg-soft);overflow:hidden}
+.checklist-meter i{display:block;height:100%;background:var(--accent);transition:width .4s}
+.checklist-phase{margin-top:18px}
+.checklist-phase-title{font-size:9px;letter-spacing:1.4px;color:var(--text-faint);margin-bottom:8px}
+.checklist-step{display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:start;padding:12px 14px;margin-bottom:8px;border:1px solid var(--line-soft);border-radius:8px;background:var(--bg-soft)}
+.checklist-step.current{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-deep)}
+.checklist-step.done{opacity:.72}
+.checklist-mark{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);color:var(--text-faint)}
+.checklist-step.done .checklist-mark{background:#1a2a1c;border-color:#2d4a31;color:var(--ok)}
+.checklist-step.attention .checklist-mark{background:#2d2618;border-color:#4a3d22;color:var(--warn)}
+.checklist-body b{font-size:12px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.checklist-body b small{font-size:8px;letter-spacing:.8px;padding:2px 5px;border-radius:3px;background:var(--bg);color:var(--text-faint);font-weight:600}
+.checklist-body b small.auto{color:var(--accent-bright)}
+.checklist-number{color:var(--text-faint)}
+.checklist-body p{margin:5px 0 0;font-size:11px;line-height:1.6;color:var(--text-dim)}
+.checklist-detail{color:var(--warn)!important}
+.checklist-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.checklist-tick{display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer}
+.checklist-tick input{accent-color:var(--accent);width:15px;height:15px}
+@media(max-width:760px){.checklist-step{grid-template-columns:28px 1fr}.checklist-actions{grid-column:2;justify-content:flex-start}.checklist-head{flex-wrap:wrap}}

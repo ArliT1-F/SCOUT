@@ -1,4 +1,4 @@
-import {Activity,Home,MonitorSmartphone,Archive as ArchiveIcon,BarChart3,Flag,Gamepad2,GitMerge,Layers,LayoutDashboard,Megaphone,Monitor,Palette,Radio,Shield,SlidersHorizontal,Swords,Trophy,Users} from 'lucide-react';
+import {Activity,Home,ListChecks,MonitorSmartphone,Archive as ArchiveIcon,BarChart3,Flag,Gamepad2,GitMerge,Layers,LayoutDashboard,Megaphone,Monitor,Palette,Radio,Shield,SlidersHorizontal,Swords,Trophy,Users} from 'lucide-react';
 import {SCENE_IDS,SCENE_TITLES,type SceneId} from '../server/controls';
 // The panel's two catalogues, in one file because the panel is no longer the only place that has to
 // name them: /welcome lists the same sections and the same scenes. A public page that keeps its own
@@ -9,6 +9,7 @@ import {SCENE_IDS,SCENE_TITLES,type SceneId} from '../server/controls';
 export interface PanelSection {name:string;icon:any;ownerOnly?:boolean}
 export const PANEL_SECTIONS:PanelSection[]=[
  {name:'Dashboard',icon:Home},
+ {name:'Go-live checklist',icon:ListChecks},
  {name:'Overview',icon:LayoutDashboard},
  {name:'Match setup',icon:Swords},
  {name:'Teams & players',icon:Users},

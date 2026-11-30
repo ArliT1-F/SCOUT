@@ -43,3 +43,4 @@ config/platform/
 # Supabase CLI local state
 .supabase/
 
+streamdeck/*.sdPlugin/bin/
