@@ -31,18 +31,37 @@ If you are the one *building* that installer, you want [RELEASE.md](RELEASE.md) 
 
 There is one icon in the Start menu and, if you asked for it, on the desktop:
 
-> **SCOUT** — press it. It starts everything: the CS2 feed, the control panel window, and the overlay
+> **SCOUT** — press it. It starts everything: the CS2 feed, the SCOUT window, and the overlay
 > that sits on top of CS2. The first start takes a few seconds. Nothing else needs starting.
 
-The launcher window opens on the app's own dashboard once the host answers: your account, your
-tournaments, the launcher link and linked devices. There is no dashboard on the website — it only
-carries the landing page, the application form, sign-in and the download.
+SCOUT is **one window**. It opens on the **Dashboard** (your account, your tournaments, the launcher
+link and linked devices) as soon as the host answers; every other section — Overview, Match setup,
+Teams, Overlay Studio and the rest — is in the sidebar of that same window. There is no dashboard on
+the website — it only carries the landing page, the application form, sign-in and the download.
+
+**Turning the overlay over CS2 on and off** is done in the app: the **Overlay ON/OFF** switch at the
+top of every page, or the **Desktop app** section, which also shows whether the overlay is on screen
+right now and why not. It works whatever the keyboard shortcuts are doing.
+
+The keyboard shortcuts are a convenience, and you choose them in **Desktop app → Keyboard shortcuts**
+(or switch them off). The defaults:
 
 | Key | What it does |
 | --- | --- |
-| **F9** | Shows and hides the control panel window. |
 | **F8** | Turns the overlay over CS2 on and off (when CS2 is in front). |
-| **Ctrl+Shift+F8** | Quits SCOUT — the overlay, the panel and the CS2 feed all stop. |
+| **F9** | Hides the SCOUT window and brings it back. |
+| **Ctrl+Shift+F8** | Quits SCOUT — the overlay, the window and the CS2 feed all stop. |
+
+If another program already uses one of those keys, the Desktop app section says **Not available**
+next to it: pick another key there. Pressing the SCOUT icon while SCOUT is running brings the
+running window to the front rather than starting a second copy.
+
+**Closing the SCOUT window does not stop SCOUT** — it keeps running in the **system tray** (the
+SCOUT icon by the clock; on Windows 11 it may be under the **^** arrow), with the overlay and the
+OBS source still working. Click the tray icon to open the window again; right-click it for
+**Open SCOUT**, the **Overlay over CS2** switch and **Quit SCOUT**. Quitting stops the overlay and
+the host, so OBS's overlay source goes blank. If you would rather have the window's ✕ quit SCOUT,
+turn off *Keep running in the system tray* in **Desktop app**.
 
 The **SCOUT control panel (in your browser)** entry opens the same panel as a normal browser tab,
 which is handy for a second screen or a phone on the same network. The other two entries
@@ -56,6 +75,9 @@ The panel is where matches are set up. The tabs you will touch first:
 - **Overview** — the state of everything: the CS2 feed, what is on air, the OBS connection.
 - **Teams, players, maps** — your teams, rosters and the map pictures. Nine maps are already there.
 - **Broadcast scenes** — what the overlay shows and when.
+- **Map radars** — the radar's look: autozoom, who-to-watch advisories, slot numbers, Nuke's and
+  Vertigo's lower floor, background. The radar on its own (for a second screen or OBS) is at
+  `/radar`; **Desktop app** can open it in an always-on-top window.
 - **OBS** — shows the address to paste into OBS. In OBS: **Sources → + → Browser**, size
   **1920×1080**, paste the address, and switch *Shutdown source when not visible* **off**. Do not add
   a chroma key and do not add Custom CSS: SCOUT's overlay is transparent by itself.
@@ -82,8 +104,9 @@ Nothing about a match leaves your computer: SCOUT reads the game's own Game Stat
 | --- | --- |
 | Nothing happens when you press **SCOUT** | Wait ten seconds — the first start is slower than the rest. If still nothing: is there a window called "SCOUT" in the taskbar? Try the **SCOUT host (advanced…)** entry once; its console window says what is wrong, and it is also the fastest way to get a message worth sending. |
 | Windows blocked the installer | *More info → Run anyway*. This is the missing code-signing certificate, not a virus warning. |
-| The panel window is empty, or says the host is not reachable | The host has not finished starting, or it stopped. Close SCOUT (Ctrl+Shift+F8), press the **SCOUT** icon again, and look at `scout-host.log` if it stays empty. |
-| The overlay does not appear over CS2 | CS2 must run in **Fullscreen Windowed** (borderless) — a window cannot be drawn over exclusive fullscreen. Then press **F8**. |
+| The SCOUT window is empty, or says the host is not reachable | The host has not finished starting, or it stopped. Quit SCOUT (right-click the tray icon → **Quit SCOUT**), press the **SCOUT** icon again, and look at `scout-host.log` if it stays empty. |
+| The overlay does not appear over CS2 | CS2 must run in **Fullscreen Windowed** (borderless) — a window cannot be drawn over exclusive fullscreen. Then check the **Overlay ON/OFF** switch at the top of the app; **Desktop app** says why the overlay is hidden. |
+| The overlay cannot be switched off with F8 | Another program owns F8 (Desktop app shows *Not available*). Use the **Overlay** switch in the app, or choose another shortcut in **Desktop app**. |
 | The overlay is over CS2 but nothing is on OBS | Check the Browser source address and size in the OBS tab of the panel; *Shutdown source when not visible* must be off. |
 | The panel says the CS2 feed is stale | CS2 is not sending data. Check that SCOUT's Game State Integration config is in CS2's `game\csgo\cfg` folder (the installer puts it there) and that CS2 was restarted after the install. |
 | You are on a second computer and the panel wants a token | Remote control was either left off at install time, or the token changed. On the observer machine, run the installer again and turn remote access on; it prints a fresh link. |

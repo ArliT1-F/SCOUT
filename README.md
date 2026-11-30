@@ -325,6 +325,22 @@ GSI reports the countdown as it was when the packet was sent, so the HUD extrapo
 - **Custom radars in the panel** — *Map radars → Custom radars* edits the whole file: upload or replace the image per map (stored under `public/uploads/radars/`, pruned when replaced), tune `posX`/`posY`/`scale`/`size`, and add maps outside the default pool. **Save radars** sends `PUT /api/radars`, which validates (zod, `server/radars.ts`), writes `config/radars.json` atomically and broadcasts it to every output view. The preview picks up uploaded images and calibration edits before saving, so dots can be tuned against the image live. The same pack's scene pictures — `images/thumbs` — ship resized in `public/thumbs/` as the default pictures for the Matchup and Map series scenes (see [Broadcast scenes](#broadcast-scenes)), while `images/<map>.png` (map badges) stay ordinary images you can upload per map in **Match setup**.
 - Unverified without a real observer machine: the calibration values themselves, and the grenade `type`/`effecttime` vocabulary (matched defensively across every known spelling; verify a thrown smoke blooms and clears with the real feed). Verify by watching a player walk a known route with `cl_radar` in game — the dot must follow the same path on the same callouts.
 
+### Observer radar
+
+The radar is built for observers as well as for the broadcast. Everything it shows is worked out in SCOUT (`src/radar.ts`, drawn by `src/radar-view.tsx`) from the GSI data CS2 already sends — no other program, no game hooks:
+
+- **Dots** carry the player's **observer slot number** (the key that switches to them), a ring on the player being watched with a heading arrow, a glow when **fully flashed**, a muzzle flash when **shooting** (the magazine lost rounds since the last packet), a red edge when **taking damage**, a dashed gold ring on the **bomb carrier**, and a **cross** where a player died.
+- **Two-level maps**: Nuke and Vertigo know their lower floor from the height in each position (CS2's own overview thresholds: below −495 on Nuke, below 11700 on Vertigo; editable per map). With a lower-floor image uploaded in *Map radars*, that floor is its **own panel** (a corner panel on the HUD radar, side by side on a wide radar window); without one, players down there are marked with a dashed outline.
+- **Autozoom** pans and zooms to keep concentrated action filling the radar, within a zoom limit and never past the map's edge.
+- **Advisories** — *Defusing*, *Planting*, *Last alive*, in that priority, with the player's slot number — on the radar and as the **Observer call** in the panel's Quick controls.
+- **Height indicator** by brightness or by size, against the lowest and highest positions seen on the map.
+- **Buy zones** during freeze time from an optional per-map overlay image, **smokes / fires / flashes**, and any **background**: the overlay theme's, a custom colour and opacity, or transparent.
+- **On its own**: `/radar` is the radar alone at any size — an OBS browser source (`/radar?bg=transparent`), a second screen, or the desktop app's **radar window** (always on top if wanted, reopens where it was left; *Desktop app → Observer radar window*, or the tray menu).
+- **Shortcuts**: *Desktop app → Keyboard shortcuts* can bind the radar window and autozoom to global keys.
+
+All of it is set under *Map radars → Radar display*, saved in `config/radars.json` (`display`, and per map `levels` and `buyzones`).
+
+
 ### Phase-based visibility
 
 `src/phases.ts` maps the GSI phase onto what the live scene is allowed to show; it is pure, so `tests/phases.test.ts` covers it without a browser. The scene is *not* hidden while waiting for data beyond what the phase justifies, and output routes still render nothing at all without live state.
@@ -451,11 +467,11 @@ For Bitfocus Companion or other HTTP button controllers, use a dedicated Produce
 
 ### Windows overlay shell (Tauri v2, optional)
 
-`src-tauri/` is a small Windows app with two windows: the **overlay** — `/game` in a transparent, click-through, always-on-top window laid exactly over the CS2 window, an alternative to the OBS Browser Source for when the overlay should appear on the observer's own screen — and the **operator panel**, the host's own control surface in an ordinary window, so the launcher is the whole product rather than a spare monitor for the overlay.
+`src-tauri/` is a small Windows app with two windows: the **overlay** — `/game` in a transparent, click-through, always-on-top window laid exactly over the CS2 window, an alternative to the OBS Browser Source for when the overlay should appear on the observer's own screen — and the **app window**, one ordinary window that opens the host's `/app` (Dashboard) with every panel section in its sidebar, so the launcher is the whole product rather than a spare monitor for the overlay. A second launch focuses the running window; closing it keeps SCOUT in the system tray, whose icon reopens it, switches the overlay or quits.
 
 - It polls (250 ms) for the window titled exactly `Counter-Strike 2` with class `SDL_app`, and for its client area, foreground and minimised state. Nothing else: no memory reading, no injection, no hooks.
 - The overlay is visible only while CS2 is in the foreground (it hides about 400 ms after CS2 leaves, so a passing notification does not make it blink), follows a moved or resized window, and is built not to take keyboard focus (non-focusable window). Mouse input passes through to the game.
-- **F8** switches the overlay on and off; **F9** shows and hides the operator window; **Ctrl+Shift+F8** quits (a hidden, click-through window has no other way out). All three are configurable, and the panel's address follows `--url` unless `--panel-url` says otherwise.
+- The overlay is switched on and off **in the app** (the header's **Overlay** switch, or **Desktop app**): the shell checks in with the host every second (`POST /api/shell/heartbeat`, `server/shell.ts`) and follows it. The global shortcuts — **F8** overlay, **F9** hide/show the window, **Ctrl+Shift+F8** quit by default — are chosen or switched off in **Desktop app**, which also says when a key could not be registered because another program owns it. The app window's address follows `--url` unless `--panel-url` says otherwise.
 - With `--require-link` (`SCOUT_SHELL_REQUIRE_LINK=1`) it asks the host once a minute whether this installation may run and stays hidden while the answer is a refusal; `active`, `unknown` and `offline` all keep it drawing, and the shell's own licence parser is unit-tested in `src-tauri/core/src/licence.rs`.
 - CS2 must run in *Fullscreen Windowed* (borderless): a window cannot be drawn over exclusive fullscreen.
 - It loads the overlay once the SCOUT host answers, so a host that is not running yet draws nothing over the game.

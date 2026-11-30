@@ -23,7 +23,7 @@ export function OperationsPanel(){
  const [data,setData]=useState<OpsPayload|null>(null);
  const [error,setError]=useState('');
  const [busy,setBusy]=useState('');
- const [form,setForm]=useState({version:'',file:'',url:'',notes:''});
+ const [form,setForm]=useState({version:'',file:'',url:'',notes:'',sha256:''});
  const [notice,setNotice]=useState('');
  const load=React.useCallback(async()=>{
   const res=await apiFetch('/api/ops/health');
@@ -34,12 +34,12 @@ export function OperationsPanel(){
  async function publish(event:React.FormEvent){
   event.preventDefault();
   setBusy('publish');setError('');setNotice('');
-  const res=await apiFetch('/api/ops/releases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:form.version,file:form.file||undefined,url:form.url||undefined,notes:form.notes||undefined})});
+  const res=await apiFetch('/api/ops/releases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:form.version,file:form.file||undefined,url:form.url||undefined,notes:form.notes||undefined,sha256:form.sha256||undefined})});
   const body=await res.json().catch(()=>({}) as any);
   setBusy('');
   if(!res.ok){setError(body?.error||'That release could not be published.');return}
   setNotice(`Launcher ${body.release.version} published. Approved accounts' download pages now point at ${body.release.file||body.release.url}.`);
-  setForm({version:'',file:'',url:'',notes:''});
+  setForm({version:'',file:'',url:'',notes:'',sha256:''});
   void load();
  }
  async function retire(version:string){
@@ -93,12 +93,13 @@ export function OperationsPanel(){
       <label className="field"><span>VERSION</span><input value={form.version} onChange={event=>setForm({...form,version:event.target.value})} placeholder="0.4.1" spellCheck={false}/></label>
       <label className="field"><span>FILE IN {data.download.folder.toUpperCase()}</span><input value={form.file} onChange={event=>setForm({...form,file:event.target.value})} placeholder="SCOUT-Setup-0.4.1.exe" spellCheck={false}/></label>
       <label className="field"><span>OR EXTERNAL URL</span><input value={form.url} onChange={event=>setForm({...form,url:event.target.value})} placeholder="https://… (optional)" spellCheck={false}/></label>
+      <label className="field"><span>SHA-256 (EXTERNAL URL ONLY)</span><input value={form.sha256} onChange={event=>setForm({...form,sha256:event.target.value.trim()})} placeholder="computed for you when the file is in public/download" spellCheck={false} maxLength={64}/></label>
       <label className="field"><span>NOTES FOR OPERATORS</span><input value={form.notes} onChange={event=>setForm({...form,notes:event.target.value})} placeholder="What changed in this build" maxLength={400}/></label>
       <button className="button primary" type="submit" disabled={busy==='publish'||!form.version.trim()}>{busy==='publish'?<Loader2 className="spin" size={14}/>:<PackagePlus size={14}/>}Publish release</button>
      </form>
      <p className="ops-hint">Build with <code>npm run package:windows</code>, copy <code>SCOUT-Setup-&lt;version&gt;.exe</code> into <code>{data.download.folder}</code>, then publish it here. With nothing published, approved accounts' download pages use <code>{data.download.defaultUrl}</code>.</p>
      {data.releases.length?<ul className="ops-releases">{data.releases.map(release=><li key={release.version}>
-      <div><b>{release.version}</b><small>{release.file||release.url} · {bytes(release.sizeBytes)} · {new Date(release.publishedAt).toLocaleString()} · {release.downloads} download(s){release.notes?` · ${release.notes}`:''}</small></div>
+      <div><b>{release.version}</b><small>{release.file||release.url} · {bytes(release.sizeBytes)} · {new Date(release.publishedAt).toLocaleString()} · {release.downloads} download(s){release.notes?` · ${release.notes}`:''}{` · ${release.sha256?'SHA-256 '+release.sha256.slice(0,12)+'… (apps can update to it)':'no SHA-256: installed apps will not update to it on their own'}`}</small></div>
       <button className="mini-button" onClick={()=>void retire(release.version)} disabled={busy===release.version}><Trash2 size={11}/>Retire</button>
      </li>)}</ul>:<p className="ops-quiet">No release published yet — the download page is pointing at the default download.</p>}
      <a className="text-button" href={data.download.defaultUrl} target="_blank" rel="noreferrer">Open the current default download<Download size={13}/></a>

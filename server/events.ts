@@ -1,3 +1,4 @@
+import {parseRoundWin} from './insights.js';
 import type {MatchState} from './state.js';
 // Events are derived by differencing successive snapshots, never inferred from a single packet, so a
 // repeated packet (CS2 resends whole blocks) produces nothing. Health→0 is the only death trigger;
@@ -50,13 +51,15 @@ export class EventTracker {
  private roundEnd(state:MatchState,map:string,round:number,now:number):RoundEvent|undefined {
   const over=state.round?.phase==='over'||state.map?.phase==='gameover'||state.map?.phase==='intermission';
   if(!over||this.rounds.some(event=>event.map===map&&event.round===round)) return undefined;
-  const winners=(state.map as any)?.round_wins?.[String(round)];
-  const winner=(state.round?.win_team||(winners==='ct'?'CT':winners==='t'?'T':undefined)) as Side|undefined;
+  // CS2 writes "ct_win_elimination", "t_win_bomb" … here; it used to be compared with plain "ct"/"t",
+  // which never matched, so a missing win_team left the round without a winner.
+  const reported=parseRoundWin((state.map as any)?.round_wins?.[String(round)]);
+  const winner=(state.round?.win_team||reported?.winner) as Side|undefined;
   const players=Object.values(state.allplayers||{});
   const wiped=(side:Side)=>players.some(player=>player.team===side)&&players.every(player=>player.team!==side||player.state?.health===0);
   // A bomb left over from an earlier round must not label this round end, so the outcome only counts
   // once per round and is consumed here.
-  const reason:RoundReason=this.bombOutcome??(winner&&wiped(winner==='CT'?'T':'CT')?'elimination':winner?'time':'unknown');
+  const reason:RoundReason=this.bombOutcome??(reported?.how!=='unknown'?reported?.how:undefined)??(winner&&wiped(winner==='CT'?'T':'CT')?'elimination':winner?'time':'unknown');
   const winnerDetail:RoundWinner|undefined=reason==='bomb'?'bomb':reason==='defuse'?'defuse':winner;
   this.bombOutcome=undefined;
   const event:RoundEvent={round,map,winner,winnerDetail,reason,ctScore:state.map?.team_ct?.score??0,tScore:state.map?.team_t?.score??0,startedAt:this.started[`${map}:${round}`]??now,endedAt:now};

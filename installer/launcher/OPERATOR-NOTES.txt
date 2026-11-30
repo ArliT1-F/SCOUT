@@ -8,14 +8,21 @@ deletes it without asking first.
 Everyday things
 -------------------------------------------------------------------------------------------------
   Start SCOUT .............. Press "SCOUT" in the Start menu or on the desktop. That one icon
-                             starts the host, opens this control panel in a window of its own and
-                             puts the overlay over CS2 - no console, nothing else to launch.
-                               F9 ............... show or hide the control panel window
+                             starts the host, opens SCOUT in one window (dashboard and control
+                             panel together) and puts the overlay over CS2 - no console, nothing
+                             else to launch. Pressing it again brings the running window forward.
+  Overlay on / off ......... The "Overlay ON/OFF" switch at the top of the app, or the
+                             "Desktop app" section, which also says why the overlay is hidden.
+                             Default keyboard shortcuts (change or switch off in Desktop app):
                                F8 ............... overlay over CS2 on or off
+                               F9 ............... hide / show the SCOUT window
                                Ctrl+Shift+F8 .... quit SCOUT (and the host it started)
-                             The window that starts is the launcher (scout-shell.exe); closing it
-                             with Ctrl+Shift+F8 also stops the host the launcher started. A host
-                             you started yourself (see below) is left alone.
+  Close vs quit ............ Closing the SCOUT window keeps SCOUT running in the system tray
+                             (icon by the clock, maybe under the ^ arrow): click it to reopen,
+                             right-click for Open SCOUT / Overlay over CS2 / Quit SCOUT.
+                             Quit SCOUT stops the overlay and the host the app started - and with
+                             it the OBS overlay source. A host you started yourself (see below)
+                             is left alone. "Desktop app" can make the window's X quit instead.
   Open the control panel ... http://127.0.0.1:8080/panel - also on the Start menu as "SCOUT control
                              panel (in your browser)", which is handy for a second screen.
                              The port is the one in port.txt below; the Start menu shortcuts were

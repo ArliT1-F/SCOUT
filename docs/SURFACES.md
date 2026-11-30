@@ -10,8 +10,15 @@ not `scout-host.cmd` or a browser. The native application:
    `%APPDATA%\SCOUT\scout-host.log`.
 3. Waits for the local `/healthz` response, then navigates the launcher window to `/app` natively.
    This does not rely on cross-origin fetch from the bundled splash page.
-4. Hosts the full broadcast dashboard locally. F9 toggles the operator panel; F8 toggles the overlay;
-   Ctrl+Shift+F8 quits. The launcher stops the Node process it started when the application exits.
+4. Hosts the whole app in that **one window**: `/app` opens the panel on its Dashboard section, and
+   every other section is in the same window's sidebar (there is no second "operator panel" window).
+5. Checks in with the host once a second (`POST /api/shell/heartbeat`, `server/shell.ts`). The app's
+   **Overlay** switch and **Desktop app** section drive the overlay, the global shortcuts (default F8
+   overlay, F9 window, Ctrl+Shift+F8 quit) and one-shot commands (quit, reload overlay, bring the
+   window to the front); the shell reports back which shortcuts it could register.
+6. Runs once: a second launch brings the running window forward. Closing the window hides SCOUT to
+   the system tray (configurable in Desktop app); the tray icon reopens it, switches the overlay and
+   quits. Quitting stops the Node process the launcher started.
 
 Launching the executable directly also reads the installed port; explicit `--url` takes precedence.
 The console shortcuts remain labelled **advanced** for diagnostics only. The browser-panel shortcut

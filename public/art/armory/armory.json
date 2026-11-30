@@ -1,0 +1,62 @@
+[
+ {
+  "file": "rifle-neon-rider.webp",
+  "weapon": "rifle",
+  "finish": "Neon Rider",
+  "rarity": "covert"
+ },
+ {
+  "file": "sniper-holo-prism.webp",
+  "weapon": "sniper",
+  "finish": "Holo Prism",
+  "rarity": "covert"
+ },
+ {
+  "file": "pistol-sunset-fade.webp",
+  "weapon": "pistol",
+  "finish": "Sunset Fade",
+  "rarity": "classified"
+ },
+ {
+  "file": "knife-tiger-bloom.webp",
+  "weapon": "knife",
+  "finish": "Tiger Bloom",
+  "rarity": "classified"
+ },
+ {
+  "file": "smg-grid-camo.webp",
+  "weapon": "smg",
+  "finish": "Grid Camo",
+  "rarity": "milspec"
+ },
+ {
+  "file": "rifle-ember.webp",
+  "weapon": "rifle",
+  "finish": "Ember",
+  "rarity": "covert"
+ },
+ {
+  "file": "pistol-gold-leaf.webp",
+  "weapon": "pistol",
+  "finish": "Gold Leaf",
+  "rarity": "restricted"
+ },
+ {
+  "file": "sniper-carbon-rose.webp",
+  "weapon": "sniper",
+  "finish": "Carbon Rose",
+  "rarity": "restricted"
+ },
+ {
+  "file": "knife-holo-prism.webp",
+  "weapon": "knife",
+  "finish": "Holo Prism",
+  "rarity": "covert"
+ },
+ {
+  "file": "smg-sunset-fade.webp",
+  "weapon": "smg",
+  "finish": "Sunset Fade",
+  "rarity": "classified"
+ }
+]

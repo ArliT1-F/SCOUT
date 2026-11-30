@@ -12,6 +12,11 @@ export const controlsSchema=z.object({
  killfeed:z.boolean(),
  lowerThird:z.boolean(),
  economy:z.boolean(),
+ // Live insights (server/insights.ts). Optional with a default so an operator.json written before
+ // they existed still loads; off until the operator turns them on.
+ winProbability:z.boolean().optional().default(false),
+ roundHistory:z.boolean().optional().default(false),
+ callouts:z.boolean().optional().default(false),
  techPause:z.boolean(),
  swapped:z.boolean(),
  // When the break countdown reaches zero, as an absolute host-clock time (epoch ms). null = no timer.
@@ -20,4 +25,4 @@ export const controlsSchema=z.object({
  breakEndsAt:z.number().int().nonnegative().nullable().optional().default(null),
 });
 export type Controls=z.infer<typeof controlsSchema>;
-export const defaultControls:Controls={scene:'live',radar:true,killfeed:true,lowerThird:true,economy:false,techPause:false,swapped:false,breakEndsAt:null};
+export const defaultControls:Controls={scene:'live',radar:true,killfeed:true,lowerThird:true,economy:false,winProbability:false,roundHistory:false,callouts:false,techPause:false,swapped:false,breakEndsAt:null};

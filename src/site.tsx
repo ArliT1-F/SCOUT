@@ -1,3 +1,5 @@
+import {DocsPage} from './docs-page';
+import {LooksSection,ArmorySection} from './site-flare';
 import React,{useEffect,useState} from 'react';
 import {ScoutMark} from './logo';
 import {Archive as ArchiveIcon,ArrowRight,ArrowUpRight,Check,ChevronRight,CircleCheck,Copy,Download,Gamepad2,KeyRound,Layers,LayoutDashboard,Link2,Loader2,LogIn,Monitor,Menu,X,Play,ChevronDown,Palette,Radio,RefreshCw,ShieldCheck,SlidersHorizontal,Unplug,Users,Wifi,Zap} from 'lucide-react';
@@ -29,7 +31,7 @@ import type {PanelSessionView} from '../server/auth';
 //      shown with a banner that says what it is.
 //   3. The launcher download is behind the account: a pending applicant sees what they are waiting
 //      for, an approved one sees the button.
-export const SITE_ROUTES=['/welcome','/login','/apply','/download','/profile','/privacy','/terms'] as const;
+export const SITE_ROUTES=['/welcome','/login','/apply','/download','/profile','/privacy','/terms','/docs'] as const;
 export type SiteRoute=typeof SITE_ROUTES[number];
 export const isSiteRoute=(path:string):path is SiteRoute=>(SITE_ROUTES as readonly string[]).includes(path);
 // Per-page document metadata (title, description, canonical, robots). The website is an SPA, so the
@@ -45,6 +47,7 @@ export const PAGE_META:Record<SiteRoute,{title:string;description:string;robots:
  '/profile':{title:'Your profile — SCOUT',description:'Your SCOUT account, beta status and linked installations.',robots:'noindex, follow'},
  '/privacy':{title:'Privacy — SCOUT',description:'What SCOUT collects, what never leaves your machine, and how to get your data deleted.',robots:'index, follow'},
  '/terms':{title:'Terms — SCOUT',description:'The terms for using SCOUT and its closed beta.',robots:'index, follow'},
+ '/docs':{title:'Docs — SCOUT',description:'How to run a CS2 broadcast with SCOUT: install, connect CS2, add the overlay to OBS or vMix, set up a match, HUD designs, the radar, Stream Deck and troubleshooting.',robots:'index, follow'},
 };
 export function useDocumentMeta(meta:{title:string;description:string;robots:string}){
  useEffect(()=>{
@@ -112,7 +115,7 @@ function usePanelSession(){
 const statusLabel=(status:string)=>status==='approved'?'APPROVED':status==='rejected'?'NOT APPROVED':status==='revoked'?'REVOKED':'IN REVIEW';
 const statusTone=(status:string)=>status==='approved'?'ok':status==='rejected'||status==='revoked'?'bad':'warn';
 // ------------------------------------------------------------------ shared chrome
-function SiteBrand(){return <a className="site-brand" href="/welcome"><ScoutMark className="brand-symbol" size={26}/> scout<span className="brand-dot">®</span></a>}
+function SiteBrand(){return <a className="site-brand" href="/welcome"><ScoutMark className="brand-symbol" size={26}/> scout<span className="brand-dot">™</span></a>}
 export function SiteNav({account,link,onHost=false,section=''}:{account:AccountView|null;link?:InstallationView|null;onHost?:boolean;section?:string}){
  const [menuOpen,setMenuOpen]=useState(false);
  const menuId=React.useId();
@@ -133,6 +136,7 @@ export function SiteNav({account,link,onHost=false,section=''}:{account:AccountV
    <a href="/welcome#pricing">Pricing</a>
    <a href="/welcome#how">Setup</a>
    <a href="/welcome#faq">FAQ</a>
+   <a href="/docs">Docs</a>
   </nav>
   <div className="site-nav-actions">
    {/* Phone-width labels: a nav that does not fit is a nav nobody reads. The long label is the
@@ -149,7 +153,7 @@ export function SiteFooter(){
  return <footer className="site-footer">
   <div className="site-footer-brand"><SiteBrand/><p>CS2 broadcast overlays for community tournaments and league nights.</p></div>
   <div className="site-footer-cols">
-   <div><b>Product</b><a href="/welcome#product">What it does</a><a href="/welcome#scenes">Broadcast scenes</a><a href="/welcome#beta">Closed beta</a></div>
+   <div><b>Product</b><a href="/welcome#product">What it does</a><a href="/welcome#scenes">Broadcast scenes</a><a href="/welcome#beta">Closed beta</a><a href="/docs">Documentation</a></div>
    <div><b>Operators</b><a href="/login">Sign in</a><a href="/download">Download</a><a href="/apply">Apply for access</a></div>
    <div><b>Account</b><a href="/profile">Your profile</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
   </div>
@@ -244,7 +248,7 @@ export function LandingPage(){
   const root=landingRef.current;
   if(!root||typeof IntersectionObserver==='undefined'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){entry.target.classList.add('is-visible');observer.unobserve(entry.target)}},{threshold:.08});
-  root.querySelectorAll('.site-section-head,.site-card,.site-step,.site-map-chip,.landing-benefit,.landing-price,.site-final').forEach((node,index)=>{
+  root.querySelectorAll('.site-section-head,.site-card,.site-step,.site-map-chip,.site-looks-frame,.landing-benefit,.landing-price,.site-final').forEach((node,index)=>{
    (node as HTMLElement).style.setProperty('--reveal-delay',`${index%3*65}ms`);
    node.classList.add('reveal-ready');observer.observe(node);
   });
@@ -327,6 +331,7 @@ export function LandingPage(){
      </div>
     </div>
    </section>
+   <LooksSection/>
    <section className="site-section site-maps" id="maps">
     <img loading="lazy" decoding="async" className="site-scatter scatter-m4" src="/assets/m4a1-s.png" alt="" aria-hidden="true"/>
     <div className="site-section-head"><h2>Nine maps included</h2><p>Each one comes with artwork for the map scenes and a calibrated radar. Adding a workshop map takes one config entry.</p></div>
@@ -338,6 +343,7 @@ export function LandingPage(){
      {showAllMaps?'Show fewer maps':`Show all ${MAP_POOL.length===9?'nine':MAP_POOL.length} maps`}<ChevronDown size={14} className={showAllMaps?'flipped':''}/>
     </button>
    </section>
+   <ArmorySection/>
    <section className="site-section landing-benefits" id="benefits">
     <div className="site-section-head"><h2>Who it’s for</h2><p>Mostly people running community events, usually with fewer hands than they’d like.</p></div>
     <div className="landing-benefit-grid">
@@ -1070,5 +1076,6 @@ export function SiteRouter({route}:{route:SiteRoute}){
  if(route==='/profile') return <ProfilePage/>;
  if(route==='/privacy') return <PrivacyPage/>;
  if(route==='/terms') return <TermsPage/>;
+ if(route==='/docs') return <DocsPage/>;
  return <LoginPage linkCode={linkCode} invite={invite} reset={reset} next={next}/>;
 }

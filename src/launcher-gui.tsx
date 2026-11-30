@@ -1,6 +1,8 @@
 import {Cs2Connect} from './cs2-connect';
 import {HostLog} from './host-log';
 import React,{useEffect,useState} from 'react';
+// The panel's fetch: it carries a token-header session too, so a remote operator's dashboard works.
+import {apiFetch} from './session';
 import {DownloadCard} from './site';
 import {TournamentsCard} from './platform-admin';
 import type {AccountView,DownloadView} from '../server/beta';
@@ -19,7 +21,10 @@ type LinkState={mode:string;link:LinkView;sync?:any};
 const statusLabel=(status:string)=>status==='approved'?'APPROVED':status==='rejected'?'NOT APPROVED':status==='revoked'?'REVOKED':'IN REVIEW';
 const statusTone=(status:string)=>status==='approved'?'ok':status==='rejected'||status==='revoked'?'bad':'warn';
 
-export function AppHome(){
+// Embedded (the normal case), it is the Dashboard section of the panel: one window, one app. Links
+// to the panel's sections then switch section in place instead of loading another page.
+export function AppHome({embedded=false,onOpenTab}:{embedded?:boolean;onOpenTab?:(tab:string)=>void}={}){
+ const panelLink=(tab:string)=>onOpenTab?{href:'#',onClick:(event:React.MouseEvent)=>{event.preventDefault();onOpenTab(tab)}}:{href:'/'};
  const hostUrl=location.origin;
  const queryCode=new URLSearchParams(location.search).get('link')||'';
  const [hostOk,setHostOk]=useState<boolean|null>(null);
@@ -34,7 +39,7 @@ export function AppHome(){
  const [code,setCode]=useState(queryCode);
  const [cs2,setCs2]=useState<{folders:{dir:string;installed:boolean;current:boolean}[];tokenSet:boolean;port:number}|null>(null);
  const refresh=React.useCallback(async()=>{
-  const get=async(path:string)=>{try{const res=await fetch(hostUrl+path,{cache:'no-store',headers:{Accept:'application/json'}});return res.ok?await res.json():null}catch{return null}};
+  const get=async(path:string)=>{try{const res=await apiFetch(path,{cache:'no-store',headers:{Accept:'application/json'}});return res.ok?await res.json():null}catch{return null}};
   const [health,status,betaStatus,licenceView,linkView,cs2View]=await Promise.all([
    get('/healthz'),get('/api/status'),get('/api/beta/status'),get('/api/beta/license'),get('/api/beta/link'),get('/api/cs2'),
   ]);
@@ -58,7 +63,7 @@ export function AppHome(){
  const pill=(text:string,cls:string)=><span className={`pill ${cls}`}>{text}</span>;
  async function copy(text:string,key:string){try{await navigator.clipboard.writeText(text);setCopied(key);setTimeout(()=>setCopied(null),1200)}catch{}}
  async function post(path:string,body?:unknown){
-  const res=await fetch(hostUrl+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  const res=await apiFetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
   const payload=await res.json().catch(()=>({}));
   return {ok:res.ok,status:res.status,body:payload as any};
  }
@@ -134,7 +139,7 @@ export function AppHome(){
   location.assign('/login?next=/app');
  }
  return (
-  <div className="launcher-home">
+  <div className={"launcher-home"+(embedded?" embedded":"")}>
    <style>{`
     .launcher-home{min-height:100vh;background:#0b0a0d;color:#f3eef8;font:14px/1.5 system-ui,Segoe UI,sans-serif}
     .launcher-home header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid #2a2632;background:#0f0e12}
@@ -167,13 +172,14 @@ export function AppHome(){
     .lh-mini{appearance:none;border:1px solid #2a2632;background:#0f0e12;color:#c9b8dc;border-radius:6px;padding:6px 9px;font-size:10px;cursor:pointer}
     .lh-mini:hover{border-color:#9b4fc0;color:#fff}
     .launcher-home .site-card{background:#17141c;border:1px solid #2a2632}
+    .launcher-home.embedded{min-height:0;background:transparent;font:inherit;font-size:13px}.launcher-home.embedded .lh-btn{font:inherit;font-size:12px}.launcher-home.embedded .lh-body{padding:0;max-width:none;background:none;margin-bottom:25px}
     @media(max-width:960px){.lh-body{grid-template-columns:1fr}.lh-steps{grid-template-columns:1fr}.lh-actions{grid-template-columns:1fr}}
    `}</style>
 
-   <header>
+   {!embedded&&<header>
     <img src="/logo/scout-mark.svg" alt="SCOUT" width={36} height={36} style={{flex:'0 0 auto'}}/>
     <div>
-     <div style={{fontWeight:800,letterSpacing:'.02em'}}>scout<span style={{color:'#f0a9e2'}}>®</span> — Dashboard</div>
+     <div style={{fontWeight:800,letterSpacing:'.02em'}}>scout<span style={{color:'#f0a9e2'}}>™</span> — Dashboard</div>
      <div style={{color:'#9a8eac',fontSize:12}}>This is the app. The website only handles access.</div>
     </div>
     <div style={{marginLeft:'auto',display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
@@ -183,12 +189,12 @@ export function AppHome(){
      <a className="lh-btn" href="/" style={{padding:'8px 12px'}} title="Teams, maps, scenes and every overlay setting">Control panel</a>
      <a className="lh-btn" href="/welcome" style={{padding:'8px 12px'}}>Website</a>
     </div>
-   </header>
+   </header>}
 
    <div className="lh-body">
     <div className="lh-card lh-hero">
      <h2 style={{color:'#fff',fontSize:15,textTransform:'none',letterSpacing:0}}>Welcome, operator</h2>
-     <p>Everything for the broadcast lives here and in the control panel. The transparent <code>/obs</code> overlay keeps working even when this window is closed.</p>
+     <p>{embedded?<>Everything for the broadcast is in this window — pick a section on the left. OBS reads the transparent overlay from <code>{hostUrl}/obs</code> for as long as SCOUT is running. Closing this window keeps SCOUT in the system tray; quit it from the tray icon.</>:<>Everything for the broadcast lives here and in the control panel. The transparent <code>/obs</code> overlay is served by the host for as long as it runs.</>}</p>
      <div className="lh-steps">
       <div className={`lh-step ${account?.status==='approved'?'done':''}`}><b>1</b><div><div style={{fontWeight:700,fontSize:12}}>{account?.status==='approved'?'✓ Account connected':account?.status==='revoked'?'Access revoked':account?'Application in review':'Sign in'}</div><div style={{color:'#9a8eac',fontSize:11}}>{account?.email||'Whitelisted accounts only'}</div></div></div>
       <div className={`lh-step ${hostOk?'done':''}`}><b>2</b><div><div style={{fontWeight:700,fontSize:12}}>Host running</div><div style={{color:'#9a8eac',fontSize:11}}>{hostOk?'Online':'Starting…'}</div></div></div>
@@ -240,23 +246,23 @@ export function AppHome(){
      <div className="lh-card">
       <h2>Broadcast</h2>
       <div className="lh-actions">
-       <a className="lh-btn primary" href="/"><i>◧</i><div><b>Open control panel</b><div style={{color:'#fff',opacity:.85,fontSize:11}}>Teams, maps, scenes, overlay settings</div></div></a>
+       <a className="lh-btn primary" {...panelLink('Overview')}><i>◧</i><div><b>Open control panel</b><div style={{color:'#fff',opacity:.85,fontSize:11}}>Teams, maps, scenes, overlay settings</div></div></a>
        <a className="lh-btn" href="/obs?checker=1" target="_blank" rel="noreferrer"><i>◎</i><div><b>Test overlay</b><div style={{color:'#9a8eac',fontSize:11}}>Checker proves transparency</div></div></a>
        <button className="lh-btn" onClick={()=>void copy(hostUrl+'/obs','obs')}><i>⧉</i><div><b>{copied==='obs'?'Copied!':'Copy OBS URL'}</b><div style={{color:'#9a8eac',fontSize:11}}>{hostUrl}/obs</div></div></button>
-       <a className="lh-btn" href="/"><i>⚙</i><div><b>Setup guide</b><div style={{color:'#9a8eac',fontSize:11}}>CS2 cfg + OBS steps in the panel</div></div></a>
+       <a className="lh-btn" {...panelLink('Setup guide')}><i>⚙</i><div><b>Setup guide</b><div style={{color:'#9a8eac',fontSize:11}}>CS2 cfg + OBS steps in the panel</div></div></a>
       </div>
       <div className="lh-kv" style={{marginTop:12}}><span>OBS source</span><b>{hostUrl}/obs</b></div>
       <div className="lh-kv"><span>CS2</span><b>{receiving?'Receiving':'Waiting'}</b></div>
       <div className="lh-kv"><span>Panel</span><b>{hostUrl}/</b></div>
-      <p className="lh-small" style={{marginTop:10}}>Shortcuts: <b>F9</b> panel · <b>F8</b> overlay · <b>Ctrl+Shift+F8</b> quit</p>
+      <p className="lh-small" style={{marginTop:10}}>The desktop overlay switch and its keyboard shortcuts are in {onOpenTab?<a {...panelLink('Desktop app')} style={{color:'#f0a9e2'}}>Desktop app</a>:<b>Desktop app</b>}.</p>
      </div>
     </div>
    </div>
 
-   <footer style={{padding:'10px 18px',borderTop:'1px solid #2a2632',display:'flex',justifyContent:'space-between',gap:10,color:'#9a8eac',fontSize:11,flexWrap:'wrap'}}>
+   {!embedded&&<footer style={{padding:'10px 18px',borderTop:'1px solid #2a2632',display:'flex',justifyContent:'space-between',gap:10,color:'#9a8eac',fontSize:11,flexWrap:'wrap'}}>
     <span>GSI only · No injection · External overlay</span>
     <span><a href="/welcome" style={{color:'#f0a9e2'}}>scout website</a> · <a href="/" style={{color:'#f0a9e2'}}>control panel</a> · v0.1.0</span>
-   </footer>
+   </footer>}
   </div>
  );
 }

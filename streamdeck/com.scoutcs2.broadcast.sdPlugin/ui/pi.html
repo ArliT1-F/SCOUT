@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SCOUT</title>
+<style>
+ /* The Stream Deck property inspector look: dark, compact, one setting per row. */
+ :root{color-scheme:dark}
+ body{margin:0;padding:8px 10px 14px;background:#2d2d2d;color:#d8d8d8;font:12px/1.4 -apple-system,"Segoe UI",system-ui,sans-serif}
+ .row{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:8px;margin:7px 0}
+ label{color:#9a9a9a;text-align:right}
+ input,select{width:100%;box-sizing:border-box;background:#3d3d3d;color:#e6e6e6;border:1px solid #4a4a4a;border-radius:3px;padding:5px 6px;font:inherit}
+ input:focus,select:focus{outline:1px solid #d970c2;border-color:#d970c2}
+ .hint{grid-column:2;color:#8a8a8a;font-size:11px;margin-top:-3px}
+ button{background:#d970c2;color:#1b0d18;border:0;border-radius:3px;padding:6px 10px;font:600 12px inherit;cursor:pointer}
+ .status{grid-column:2;font-size:11px;min-height:15px}
+ .ok{color:#8fd19e}.bad{color:#ff8a8a}
+ h4{margin:14px 0 4px 104px;font-size:11px;letter-spacing:.06em;color:#bdbdbd;text-transform:uppercase}
+ [hidden]{display:none!important}
+</style>
+</head>
+<body>
+ <div id="scene-row" class="row" hidden><label for="scene">Scene</label><select id="scene"><option value="">Choose…</option><option value="live">Live game</option><option value="matchup">Matchup</option><option value="lineups">Lineups</option><option value="veto">Map series</option><option value="bracket">Tournament tree</option><option value="winner">Winner</option><option value="break">Break</option><option value="recap">Round recap</option><option value="stats">Player stats</option></select></div>
+ <div id="control-row" class="row" hidden><label for="control">Switch</label><select id="control"><option value="">Choose…</option><option value="radar">Radar</option><option value="killfeed">Killfeed</option><option value="lowerThird">Player lower third</option><option value="economy">Economy panel</option><option value="winProbability">Win probability</option><option value="roundHistory">Round history</option><option value="callouts">Highlight callouts</option><option value="techPause">Technical pause</option><option value="swapped">Swap team sides</option></select></div>
+ <div id="minutes-row" class="row" hidden><label for="minutes">Minutes</label><input id="minutes" type="number" min="1" max="600" value="5"></div>
+
+ <h4>SCOUT connection · every key</h4>
+ <div class="row"><label for="host">SCOUT address</label><input id="host" placeholder="http://127.0.0.1:8080" spellcheck="false"></div>
+ <div class="row"><span></span><span class="hint">The address the SCOUT panel opens on. Another PC works too, with remote control on.</span></div>
+ <div class="row"><label for="token">Producer token</label><input id="token" type="password" placeholder="Paste a Producer token" spellcheck="false" autocomplete="off"></div>
+ <div class="row"><span></span><span class="hint">SCOUT → Operators &amp; audit → issue a <b>Producer</b> token. Never use the owner token here.</span></div>
+ <div class="row"><span></span><span><button id="test" type="button">Test connection</button></span></div>
+ <div class="row"><span></span><span id="status" class="status"></span></div>
+
+<script>
+// Stream Deck calls this when the inspector opens (SDK property inspector protocol).
+let socket,uuid,actionInfo,settings={},global={};
+const $=id=>document.getElementById(id);
+function send(message){if(socket&&socket.readyState===1) socket.send(JSON.stringify(message))}
+function saveKey(){send({event:'setSettings',context:uuid,payload:settings})}
+function saveGlobal(){send({event:'setGlobalSettings',context:uuid,payload:global})}
+function status(text,good){const el=$('status');el.textContent=text;el.className='status '+(good===true?'ok':good===false?'bad':'')}
+window.connectElgatoStreamDeckSocket=function(port,inUuid,registerEvent,_info,inActionInfo){
+ uuid=inUuid;actionInfo=JSON.parse(inActionInfo||'{}');settings=actionInfo.payload?.settings||{};
+ const kind=(actionInfo.action||'').split('.').pop();
+ $('scene-row').hidden=kind!=='scene';$('control-row').hidden=kind!=='toggle';$('minutes-row').hidden=kind!=='break';
+ $('scene').value=settings.scene||'';$('control').value=settings.control||'';$('minutes').value=settings.minutes||5;
+ socket=new WebSocket('ws://127.0.0.1:'+port);
+ socket.onopen=()=>{send({event:registerEvent,uuid});send({event:'getGlobalSettings',context:uuid});send({event:'sendToPlugin',action:actionInfo.action,context:uuid,payload:{status:true}})};
+ socket.onmessage=event=>{
+  const message=JSON.parse(event.data);
+  if(message.event==='didReceiveGlobalSettings'){global=message.payload?.settings||{};$('host').value=global.host||'';$('token').value=global.token||''}
+  if(message.event==='sendToPropertyInspector'){
+   const p=message.payload||{};
+   if(p.test) status(p.ok?`Connected. On air: ${p.scene||'—'}${p.lease?` · ${p.lease} has control`:''}`:p.error,p.ok);
+   else if(p.status&&!p.ok&&p.error) status(p.error,false);
+  }
+ };
+};
+$('scene').onchange=()=>{settings.scene=$('scene').value;saveKey()};
+$('control').onchange=()=>{settings.control=$('control').value;saveKey()};
+$('minutes').onchange=()=>{settings.minutes=Math.max(1,Math.min(600,Math.round(Number($('minutes').value)||5)));saveKey()};
+$('host').onchange=()=>{global.host=$('host').value.trim();saveGlobal()};
+$('token').onchange=()=>{global.token=$('token').value.trim();saveGlobal()};
+$('test').onclick=()=>{status('Testing…');send({event:'sendToPlugin',action:actionInfo.action,context:uuid,payload:{test:true,host:$('host').value.trim(),token:$('token').value.trim()}})};
+</script>
+</body>
+</html>

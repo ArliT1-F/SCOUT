@@ -1,0 +1,176 @@
+{
+  "Name": "SCOUT",
+  "Version": "0.1.0.0",
+  "Author": "SCOUT",
+  "URL": "https://scoutcs2.xyz/docs#stream-deck",
+  "Description": "Control a SCOUT CS2 broadcast: scenes on air, HUD switches, the desktop overlay, the radar window and the break timer.",
+  "Icon": "imgs/plugin",
+  "Category": "SCOUT",
+  "CategoryIcon": "imgs/category",
+  "CodePath": "bin/plugin.js",
+  "Nodejs": {
+    "Version": "20",
+    "Debug": "enabled"
+  },
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "6.5"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "12"
+    }
+  ],
+  "UUID": "com.scoutcs2.broadcast",
+  "Actions": [
+    {
+      "UUID": "com.scoutcs2.broadcast.scene",
+      "Name": "Scene on air",
+      "Tooltip": "Puts a SCOUT scene on air. Lit while it is the scene on air.",
+      "Icon": "imgs/actions/scene",
+      "PropertyInspectorPath": "ui/pi.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/actions/scene-off",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        },
+        {
+          "Image": "imgs/actions/scene-on",
+          "TitleAlignment": "bottom",
+          "FontSize": 11,
+          "Name": "On air"
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.scoutcs2.broadcast.toggle",
+      "Name": "HUD switch",
+      "Tooltip": "Flips one HUD switch: radar, killfeed, win probability, callouts, tech pause\u2026",
+      "Icon": "imgs/actions/toggle",
+      "PropertyInspectorPath": "ui/pi.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/actions/toggle-off",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        },
+        {
+          "Image": "imgs/actions/toggle-on",
+          "TitleAlignment": "bottom",
+          "FontSize": 11,
+          "Name": "On"
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.scoutcs2.broadcast.overlay",
+      "Name": "Desktop overlay",
+      "Tooltip": "Switches the SCOUT overlay over CS2 on and off.",
+      "Icon": "imgs/actions/overlay",
+      "PropertyInspectorPath": "ui/pi.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/actions/overlay-off",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        },
+        {
+          "Image": "imgs/actions/overlay-on",
+          "TitleAlignment": "bottom",
+          "FontSize": 11,
+          "Name": "On"
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.scoutcs2.broadcast.radarwindow",
+      "Name": "Radar window",
+      "Tooltip": "Opens and closes the SCOUT radar window.",
+      "Icon": "imgs/actions/radar",
+      "PropertyInspectorPath": "ui/pi.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/actions/radar-off",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        },
+        {
+          "Image": "imgs/actions/radar-on",
+          "TitleAlignment": "bottom",
+          "FontSize": 11,
+          "Name": "Open"
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.scoutcs2.broadcast.break",
+      "Name": "Break timer",
+      "Tooltip": "Starts the break scene with a countdown; press again to end it.",
+      "Icon": "imgs/actions/break",
+      "PropertyInspectorPath": "ui/pi.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/actions/break-off",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        },
+        {
+          "Image": "imgs/actions/break-on",
+          "TitleAlignment": "bottom",
+          "FontSize": 11,
+          "Name": "Running"
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.scoutcs2.broadcast.control",
+      "Name": "Take control",
+      "Tooltip": "Takes the live control lease, so this deck drives the broadcast.",
+      "Icon": "imgs/actions/control",
+      "PropertyInspectorPath": "ui/pi.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/actions/control-off",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        },
+        {
+          "Image": "imgs/actions/control-on",
+          "TitleAlignment": "bottom",
+          "FontSize": 11,
+          "Name": "Mine"
+        }
+      ],
+      "UserTitleEnabled": false
+    }
+  ]
+}

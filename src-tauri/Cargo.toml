@@ -13,8 +13,11 @@ publish = false
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+# tray-icon: SCOUT lives in the system tray, so it can be reopened or quit without Task Manager.
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-global-shortcut = "2"
+# A second launch focuses the running app instead of starting a second overlay whose hotkeys would be refused.
+tauri-plugin-single-instance = "2"
 scout-shell-core = { path = "core" }
 
 [features]

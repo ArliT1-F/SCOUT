@@ -4,7 +4,7 @@ import {SCENE_IDS} from './controls.js';
 // Public-facing overlay design data. All styling values are strictly typed and colour/path fields
 // are allow-listed; an operator can personalize a broadcast without allowing saved JSON to inject CSS.
 export const FONT_FAMILIES=['Barlow Condensed','DM Sans','Arial','Oswald','Roboto','Inter'] as const;
-export const OVERLAY_WIDGET_KINDS=['event','scoreboard','radar','killfeed','rosterLeft','rosterRight','lowerThird','economy','footer','signal','phaseBanner','roundResult','phaseCard','sponsorSlot','text','image','shape','clock'] as const;
+export const OVERLAY_WIDGET_KINDS=['event','scoreboard','radar','killfeed','rosterLeft','rosterRight','lowerThird','economy','footer','signal','phaseBanner','roundResult','phaseCard','sponsorSlot','winProbability','roundHistory','callout','text','image','shape','clock'] as const;
 export type OverlayWidgetKind=typeof OVERLAY_WIDGET_KINDS[number];
 const hex=z.string().regex(/^#[0-9a-fA-F]{6}$/,'use a six-digit hex colour');
 const scene=z.enum(SCENE_IDS);
@@ -31,7 +31,15 @@ const themeFields={
  glow:z.boolean().optional().default(true),
  grid:z.boolean().optional().default(true),
  motion:z.enum(['cinematic','subtle','off']).optional().default('cinematic'),
+ // The HUD design: where the elements sit by default (src/style.css, .hud[data-layout]). A layer the
+ // operator placed by hand keeps its place in every design.
+ layout:z.enum(['classic','arena','compact']).optional().default('classic'),
 };
+export const HUD_LAYOUTS=[
+ {id:'classic',name:'Classic',description:'Rosters down both sides, the full-width scoreboard on top. The original SCOUT HUD.'},
+ {id:'arena',name:'Arena',description:'A compact scoreboard top centre and both rosters as rows of player cards along the bottom, like a tournament main stage.'},
+ {id:'compact',name:'Compact',description:'Everything smaller and tucked to the edges, for the most game on screen.'},
+] as const;
 export const overlayThemeSchema=z.object(themeFields).strip();
 export type OverlayTheme=z.infer<typeof overlayThemeSchema>;
 export const DEFAULT_THEME:OverlayTheme=overlayThemeSchema.parse({});
@@ -95,13 +103,20 @@ export const DEFAULT_WIDGETS:OverlayWidget[]=[
  widget('roundResult','roundResult','Round result',91),
  widget('phaseCard','phaseCard','Phase cards',95),
  widget('sponsorSlot','sponsorSlot','Sponsor slot',15),
+ // Added in overlay version 2 (see the migration below): live insights from server/insights.ts.
+ widget('winProbability','winProbability','Win probability',35),
+ widget('roundHistory','roundHistory','Round history',28),
+ widget('callout','callout','Highlight callout',92),
 ];
+const ADDED_IN_V2=['winProbability','roundHistory','callout'];
 // The sponsor layer arrived after many overlay.json files were saved, so a stack without it still
 // gets one: the sponsors' own on/off switches decide whether it draws, and this only supplies where.
 export const sponsorWidget=(config:OverlayConfig|undefined):OverlayWidget=>config?.widgets?.find(item=>item.kind==='sponsorSlot')||DEFAULT_WIDGETS.find(item=>item.kind==='sponsorSlot')!;
 export const themePresetSchema=z.object({id:z.string().trim().regex(/^[a-zA-Z0-9_-]{1,48}$/),theme:overlayThemeSchema}).strip();
 export const overlaySchema=z.object({
- version:z.literal(1).optional().default(1),
+ // 1: the original layer set. 2: adds the insight layers; a version-1 stack gets them once, on load,
+ // so a layer the operator deletes afterwards stays deleted.
+ version:z.union([z.literal(1),z.literal(2)]).optional().default(2),
  theme:overlayThemeSchema.optional().default(()=>structuredClone(DEFAULT_THEME)),
  presets:z.array(themePresetSchema).max(20).optional().default(()=>[]),
  widgets:z.array(overlayWidgetSchema).max(60).optional().default(()=>structuredClone(DEFAULT_WIDGETS)),
@@ -116,12 +131,17 @@ export const overlaySchema=z.object({
   if(presetIds.has(item.id)) ctx.addIssue({code:z.ZodIssueCode.custom,path:['presets',index,'id'],message:`duplicate preset id “${item.id}”`});
   presetIds.add(item.id);
  }
+}).transform(value=>{
+ if(value.version===2) return value;
+ const have=new Set(value.widgets.map(item=>item.id));
+ const added=value.widgets.length?DEFAULT_WIDGETS.filter(item=>ADDED_IN_V2.includes(item.id)&&!have.has(item.id)).map(item=>structuredClone(item)):[];
+ return {...value,version:2 as const,widgets:value.widgets.concat(added).slice(0,60)};
 });
 export type OverlayConfig=z.infer<typeof overlaySchema>;
 export const defaultOverlay=():OverlayConfig=>overlaySchema.parse({});
 
 export function createWidget(kind:OverlayWidgetKind,id?:string):OverlayWidget {
- const nameByKind:Record<OverlayWidgetKind,string>={event:'Event header',scoreboard:'Scoreboard',radar:'Tactical radar',killfeed:'Killfeed',rosterLeft:'Left roster',rosterRight:'Right roster',lowerThird:'Player lower third',economy:'Economy bar',footer:'Broadcast footer',signal:'Signal-lost banner',phaseBanner:'Phase banner',roundResult:'Round result',phaseCard:'Phase cards',sponsorSlot:'Sponsor slot',text:'Text overlay',image:'Image overlay',shape:'Shape overlay',clock:'Live clock'};
+ const nameByKind:Record<OverlayWidgetKind,string>={event:'Event header',scoreboard:'Scoreboard',radar:'Tactical radar',killfeed:'Killfeed',rosterLeft:'Left roster',rosterRight:'Right roster',lowerThird:'Player lower third',economy:'Economy bar',footer:'Broadcast footer',signal:'Signal-lost banner',phaseBanner:'Phase banner',roundResult:'Round result',phaseCard:'Phase cards',sponsorSlot:'Sponsor slot',winProbability:'Win probability',roundHistory:'Round history',callout:'Highlight callout',text:'Text overlay',image:'Image overlay',shape:'Shape overlay',clock:'Live clock'};
  const idBase=id||kind;
  return overlayWidgetSchema.parse({id:idBase,kind,name:nameByKind[kind],zIndex:kind==='text'||kind==='image'||kind==='shape'||kind==='clock'?80:20,showOn:['live'],...(kind==='text'?{text:'YOUR TEXT HERE',x:700,y:180,width:520,height:100,fontSize:48}:{}),...(kind==='image'?{x:800,y:120,width:320,height:180,fit:'contain'}:{}),...(kind==='shape'?{x:800,y:500,width:320,height:12}:{}),...(kind==='clock'?{x:850,y:180,width:220,height:90,fontSize:54}:{})});
 }

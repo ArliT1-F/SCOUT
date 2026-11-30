@@ -25,6 +25,7 @@ import {radarsSchema} from './radars.js';
 import {UPLOAD_DIRS,referencedUploads,isPrunable} from './uploads.js';
 import {controlsSchema,defaultControls,SCENE_IDS,type Controls} from './controls.js';
 import {ObsBridge} from './obs.js';
+import {VmixBridge,vmixConfigSchema,type VmixConfig} from './vmix.js';
 import {obsConfigSchema,defaultObsConfig,planObsToScout,type ObsConfig} from './obs-config.js';
 import {PanelAuth,PANEL_COOKIE,cookieValue,isLoopbackAddress,originTrusted,requestIsSecure,clearedCookie,panelUrls,hasCapability,type PanelSessionView,type PanelCapability,type Principal,type PanelRole} from './auth.js';
 import {appPath,resolveDistDir,readInstalledEnv} from './runtime.js';
@@ -39,6 +40,11 @@ import {createAccountService} from './account-service.js';
 import {supabaseConfiguration} from './supabase-store.js';
 import {forwardAsyncErrors} from './async-routes.js';
 import {Logbook,mask} from './logbook.js';
+import {HighlightTracker} from './insights.js';
+import {ErrorReporter,ReportInbox,reportSchema,scrub,type ReportSource} from './reports.js';
+import {writeFileSync} from 'node:fs';
+import {UpdateManager,DEFAULT_UPDATE_URL} from './updates.js';
+import {ShellControl,ShellSettingsError,SHELL_COMMANDS,type ShellCommand} from './shell.js';
 // The host log the app's Host log panel shows (server/logbook.ts). Captured before anything else runs,
 // so start-up lines are in it too; every secret the host knows is masked before a line is kept.
 const extraSecrets:Array<()=>string>=[];
@@ -53,7 +59,13 @@ const surface=surfaceFromEnv();
 // (server/async-routes.ts), and a stray rejection elsewhere (a fire-and-forget OBS call, a timer) is
 // logged instead of exiting the process, which is Node's default.
 const app=forwardAsyncErrors(express());
-process.on('unhandledRejection',reason=>console.error('[host] unhandled promise rejection — the host keeps running:',reason instanceof Error?reason.stack||reason.message:String(reason)));
+// Error reports (server/reports.ts): off until the owner switches them on. `reportError` is replaced
+// once the reporter exists; anything earlier is only logged.
+let reportError:(source:ReportSource,error:unknown)=>void=()=>{};
+const reportSecrets=()=>[...SECRET_ENV.map(name=>String(process.env[name]||'')),...extraSecrets.map(read=>{try{return read()}catch{return ''}})];
+process.on('unhandledRejection',reason=>{console.error('[host] unhandled promise rejection — the host keeps running:',reason instanceof Error?reason.stack||reason.message:String(reason));reportError('host',reason)});
+// The process ends right after an uncaught exception, so it is written down now and sent on the next start.
+process.on('uncaughtExceptionMonitor',error=>{try{writeFileSync('config/last-crash.json',JSON.stringify({message:scrub(String(error?.message||error),reportSecrets()),stack:scrub(String(error?.stack||''),reportSecrets()),at:Date.now()}))}catch{}});
 // Route matching is exact, including path case; configure before the first middleware initializes Express's router.
 app.set('case sensitive routing',true);
 // Behind a reverse proxy (Render, nginx, a tunnel) every visitor arrives from the proxy's own address,
@@ -89,6 +101,8 @@ if(surface==='site'){
 }
 
 const server=createServer(app), store=new MatchStore(), events=new EventTracker(), sides=new SideTracker();
+// Multi-kills and clutches (server/insights.ts), tracked here so every output shows the same callout.
+const highlights=new HighlightTracker();
 const port=Number(process.env.PORT)||8080;
 // ---- Operator access from another machine (server/auth.ts). Reads stay open on purpose: the OBS
 // browser source of a second machine has to load /obs and its WebSocket feed with no credentials, and
@@ -106,6 +120,8 @@ const panel=new PanelAuth({
 });
 const lease=new ControlLease();
 const audit=new AuditTrail('recordings');await audit.load();
+// The desktop shell's switches (server/shell.ts): the overlay on/off, its hotkeys, and the shell's own report.
+const shell=await new ShellControl().load();
 const recorder=new GsiRecorder('recordings');await recorder.initialize(process.env.LOG_GSI==='1');
 const archives=new MatchArchiveStore('recordings/matches.json');await archives.load();
 // ---- Closed beta (server/beta.ts): who may download the launcher, and which installation belongs
@@ -303,6 +319,11 @@ function isProtected(req:express.Request){
  if(!routePath.startsWith('/api/')) return false;
  if(req.method==='GET'||req.method==='HEAD'||req.method==='OPTIONS') return false;
  if(routePath==='/api/session') return false;
+ // The desktop shell's check-in has its own gate (loopback socket, no browser Origin): see the route.
+ if(routePath==='/api/shell/heartbeat') return false;
+ // Error reports: browser errors from this host's own pages (outputs have no session), and the
+ // website's inbox for reports from venue hosts. Both carry their own checks and limits.
+ if(routePath==='/api/errors'||routePath==='/api/reports') return false;
  // The closed beta's public doors (server/beta.ts). An applicant has no panel authority by
  // definition, and an account session is its own credential — on a hosted deployment there is no
  // panel session at all. These routes carry their own same-origin check and their own throttles.
@@ -463,6 +484,14 @@ app.get('/api/beta/license',async(req,res)=>{
  res.json(view);
 });
 // Machine-readable liveness for a supervisor: no panel session, no match data, no secrets.
+// The release channel installed apps update from (server/updates.ts). Public: it names a version and a
+// download address the /download folder already serves, plus the installer's SHA-256.
+app.get('/api/updates/latest',(req,res)=>{
+ const latest=releases.latest();
+ if(!latest){res.status(404).json({error:'No release has been published yet.'});return}
+ res.set('Cache-Control','no-store');
+ res.json({release:{version:latest.version,url:latest.url,notes:latest.notes,sha256:latest.sha256??null,sizeBytes:latest.sizeBytes,publishedAt:latest.publishedAt}});
+});
 app.get(['/healthz','/api/healthz'],(_req,res)=>{
  const gsi=feed.snapshot();
  const age=gsi.lastPacketAt?Date.now()-gsi.lastPacketAt:null;
@@ -489,7 +518,10 @@ server.on('upgrade',(req,socket,head)=>{
  }
  wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));
 });
-function snapshot(session?:PanelSessionView){const active=archives.active;return {state:store.state,lastSeen:store.lastSeen,revision:store.revision,serverTime:Date.now(),config,controls,layout,overlay,lease:lease.view(session?.principalId||undefined),recording:recorder.status,archive:active?{id:active.id,name:active.name,startedAt:active.startedAt,eventCount:active.events.length}:null,gsi:feed.snapshot(),events:events.snapshot(),sides:store.revision?sides.resolve(store.state,config):configSides(config),series:seriesState(store.state,config),radars,obs:{config:obsConfig,status:obs.status()},...(session?{session}:{}),platform:{settings:platform.settings,activeTournamentId:platform.data.activeTournamentId}}}
+// Parts of the snapshot that are created further down this file. The broadcast timer can tick while
+// startup is still awaiting, before they exist; that tick sends them as absent instead of throwing.
+function lateView<T>(read:()=>T):T|undefined {try{return read()}catch{return undefined}}
+function snapshot(session?:PanelSessionView){const active=archives.active;return {state:store.state,lastSeen:store.lastSeen,revision:store.revision,serverTime:Date.now(),config,controls,layout,overlay,lease:lease.view(session?.principalId||undefined),recording:recorder.status,archive:active?{id:active.id,name:active.name,startedAt:active.startedAt,eventCount:active.events.length}:null,gsi:feed.snapshot(),events:events.snapshot(),highlights:highlights.recent(),sides:store.revision?sides.resolve(store.state,config):configSides(config),series:seriesState(store.state,config),radars,obs:{config:obsConfig,status:obs.status()},vmix:lateView(()=>({config:vmixConfig,status:vmix.status()})),updates:lateView(()=>updates.view()),...(session?{session}:{}),platform:{settings:platform.settings,activeTournamentId:platform.data.activeTournamentId},shell:shell.view()}}
 function broadcast(){const data=JSON.stringify(snapshot()); for(const client of wss.clients) if(client.readyState===WebSocket.OPEN){if(client.bufferedAmount>1e6) client.terminate(); else client.send(data)}}
 // The first snapshot of a connection carries *that* connection's session view, so the panel knows
 // whether it is local, remote, authenticated and when its session expires without a second request.
@@ -756,7 +788,7 @@ app.get('/api/ops/health',async(req,res)=>{
  });
  res.json({health:snapshot,releases:list,licence:licenceView,link:installation.view(),download:{folder:'public/download',defaultUrl:process.env.SCOUT_DOWNLOAD_URL||DEFAULT_DOWNLOAD_URL,defaultVersion:process.env.SCOUT_DOWNLOAD_VERSION||DEFAULT_DOWNLOAD_VERSION}});
 });
-const releaseSchema=z.object({version:z.string().trim().min(1).max(40),file:z.string().trim().max(160).optional(),url:z.string().trim().max(500).optional(),notes:z.string().max(400).optional()}).strip();
+const releaseSchema=z.object({version:z.string().trim().min(1).max(40),file:z.string().trim().max(160).optional(),url:z.string().trim().max(500).optional(),notes:z.string().max(400).optional(),sha256:z.string().trim().max(64).optional()}).strip();
 app.post('/api/ops/releases',async(req,res)=>{
  if(!sameOrigin(req)){res.sendStatus(403);return}
  if(!ownerOnly(res))return;
@@ -1020,6 +1052,12 @@ const obs=new ObsBridge({
  onProgramScene:name=>{const next=planObsToScout(obsConfig,name,controls.scene);if(next) saveControls({...controls,scene:next}).catch(()=>{})},
 });
 if(surface==='host')obs.configure(obsConfig);
+// Optional vMix bridge (server/vmix.ts): the same idea over vMix's Web API. config/vmix.json is per
+// machine (gitignored); the Web Controller login comes from VMIX_USER / VMIX_PASSWORD, never the file.
+let vmixConfig:VmixConfig=vmixConfigSchema.parse({});
+try {vmixConfig=vmixConfigSchema.parse(JSON.parse(await readFile('config/vmix.json','utf8')))} catch (error:any) {if(error?.code!=='ENOENT') console.warn('[vmix] config/vmix.json unreadable — vMix stays off:',error.message)}
+const vmix=new VmixBridge({credentials:()=>({user:process.env.VMIX_USER,password:process.env.VMIX_PASSWORD}),changed:()=>broadcast()});
+if(surface==='host')vmix.configure(vmixConfig);
 app.post('/gsi',(req,res)=>{
  if(req.body?.auth?.token!==(process.env.GSI_TOKEN||'CHANGE_ME')){
   // ~20 Hz of rejects would flood the console, so the reason is logged at most once per 10 s.
@@ -1053,7 +1091,7 @@ app.post('/gsi',(req,res)=>{
  const ingested=store.ingest(payload);
  // Recovered subtrees are normal (CS2 empties fields between rounds), so they are counted and logged
  // at most once per 10 s instead of once per packet.
- if(ingested){const derived=events.observe(store.state,Date.now(),ingested.reset);
+ if(ingested){if(ingested.reset) highlights.reset();highlights.observe(store.state,Date.now());const derived=events.observe(store.state,Date.now(),ingested.reset);
   const activeTournament=platform.active();
   const metrics:MetricEvent[]=[...derived.kills.flatMap(kill=>kill.headshot?[{kind:'kill' as const,map:kill.map,detail:`${kill.killerName||'unknown'} > ${kill.victimName}`},{kind:'headshot' as const,map:kill.map}]:[{kind:'kill' as const,map:kill.map,detail:`${kill.killerName||'unknown'} > ${kill.victimName}`}]),...(derived.ended?[{kind:'round' as const,map:derived.ended.map,detail:`${derived.ended.winner||'—'} ${derived.ended.ctScore}:${derived.ended.tScore}`}]:[])];
   const grenadeIds=new Set(Object.keys(store.state.grenades||{}));
@@ -1116,19 +1154,28 @@ app.post('/api/archive/finish',async(req,res)=>{
  const item=archives.finish();if(!item){res.status(409).json({error:'No match archive is active.'});return}
  await archives.flush();audit.record(accessPrincipal(res),'archive.finish',item.name);broadcast();res.json(item);
 });
-app.get('/api/remote/state',(req,res)=>{if(!privateRead(req,res,'control'))return;const principal=accessPrincipal(res),currentLease=lease.view(principal.id);res.json({controls,lease:currentLease,canControl:!currentLease.holder||currentLease.mine,recording:recorder.status,archive:archives.active?{id:archives.active.id,name:archives.active.name,eventCount:archives.active.events.length}:null,scenes:SCENE_IDS,serverTime:Date.now()})});
+app.get('/api/remote/state',(req,res)=>{if(!privateRead(req,res,'control'))return;const principal=accessPrincipal(res),currentLease=lease.view(principal.id);res.json({controls,lease:currentLease,canControl:!currentLease.holder||currentLease.mine,recording:recorder.status,archive:archives.active?{id:archives.active.id,name:archives.active.name,eventCount:archives.active.events.length}:null,scenes:SCENE_IDS,shell:{overlay:shell.current.overlay,radarWindow:shell.current.radarWindow,connected:shell.connected()},serverTime:Date.now()})});
 const remoteActionSchema=z.object({action:z.string().trim().min(1).max(80),minutes:z.number().int().min(1).max(600).optional()}).strip();
+// The on/off switches a remote (Touch remote, Companion, the Stream Deck plugin) may flip.
+const REMOTE_TOGGLES=['radar','killfeed','lowerThird','economy','winProbability','roundHistory','callouts','techPause','swapped'];
 app.post('/api/remote/action',async(req,res)=>{
  if(!sameOrigin(req)){res.sendStatus(403);return}
  if(!permit(res,'control')||!requireControl(req,res))return;
  const parsed=remoteActionSchema.safeParse(req.body);if(!parsed.success){res.status(400).json({error:'Invalid remote action'});return}
  const action=parsed.data.action;let patch:Partial<Controls>|undefined;
  if(action.startsWith('scene:')&&SCENE_IDS.includes(action.slice(6) as any))patch={scene:action.slice(6) as Controls['scene']};
- else if(action.startsWith('toggle:')&&['radar','killfeed','lowerThird','economy','techPause','swapped'].includes(action.slice(7))){const key=action.slice(7) as keyof Controls;patch={[key]:!controls[key]} as Partial<Controls>}
+ else if(action.startsWith('toggle:')&&REMOTE_TOGGLES.includes(action.slice(7))){const key=action.slice(7) as keyof Controls;patch={[key]:!controls[key]} as Partial<Controls>}
+ // The desktop app's switches (server/shell.ts): the overlay over CS2 and the radar window.
+ else if(action==='desktop:overlay'||action==='desktop:radar'){
+  const field=action==='desktop:overlay'?'overlay':'radarWindow';
+  const view=await shell.update({[field]:!shell.current[field]});
+  audit.record(accessPrincipal(res),'remote.action',action);broadcast();
+  res.json({ok:true,controls,shell:view.settings,lease:lease.view(accessPrincipal(res).id)});return;
+ }
  else if(action==='break.start')patch={scene:'break',breakEndsAt:Date.now()+(parsed.data.minutes||5)*60_000};
  else if(action==='break.stop')patch={scene:controls.scene==='break'?'live':controls.scene,breakEndsAt:null};
- else{res.status(400).json({error:'Unsupported action. Use scene:<id>, toggle:<control>, break.start, or break.stop.'});return}
- const before=controls.scene;await saveControls({...controls,...patch});audit.record(accessPrincipal(res),'remote.action',action);if(controls.scene!==before)void obs.onScoutScene(controls.scene);res.json({ok:true,controls,lease:lease.view(accessPrincipal(res).id)});
+ else{res.status(400).json({error:'Unsupported action. Use scene:<id>, toggle:<control>, desktop:overlay, desktop:radar, break.start, or break.stop.'});return}
+ const before=controls.scene;await saveControls({...controls,...patch});audit.record(accessPrincipal(res),'remote.action',action);if(controls.scene!==before){void obs.onScoutScene(controls.scene);void vmix.onScoutScene(controls.scene)}res.json({ok:true,controls,lease:lease.view(accessPrincipal(res).id)});
 });
 // Connect CS2 (server/cs2.ts): find CS2's cfg folders and write the Game State Integration file with
 // this host's token and port, generating a private token first if the host still has the built-in one.
@@ -1152,6 +1199,56 @@ app.get('/api/logs',(req,res)=>{
  if(!privateRead(req,res,'view-audit'))return;
  const after=Number(req.query.after)||0;
  res.json({entries:logbook.since(after)});
+});
+// ---- The desktop shell (server/shell.ts). The app switches the overlay and sets its hotkeys here;
+// the shell picks the change up on its next check-in, within a second.
+app.get('/api/shell',(req,res)=>{if(!signedInRead(req,res))return;res.json(shell.view())});
+app.put('/api/shell',async(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ if(!permit(res,'control'))return;
+ const before=shell.current;
+ try{
+  const view=await shell.update(req.body);
+  const after=view.settings;
+  const what=before.overlay!==after.overlay?`overlay ${after.overlay?'on':'off'}`:before.closeToTray!==after.closeToTray?`closing the window now ${after.closeToTray?'hides SCOUT to the tray':'quits SCOUT'}`:'desktop shortcuts changed';
+  audit.record(accessPrincipal(res),'shell.update',what);
+  console.log(`[shell] ${what} (from the app)`);
+  broadcast();res.json(view);
+ }catch(error:any){
+  if(error instanceof ShellSettingsError){res.status(400).json({error:error.message,code:'invalid-shell-settings'});return}
+  res.status(500).json({error:`The desktop settings could not be saved: ${error?.message||'unknown error'}.`});
+ }
+});
+app.post('/api/shell/command',(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ const command=String(req.body?.command||'') as ShellCommand;
+ if(!SHELL_COMMANDS.includes(command)){res.status(400).json({error:'Unknown desktop command.',code:'invalid-command'});return}
+ if(command==='quit'?!ownerOnly(res):!permit(res,'control'))return;
+ if(!shell.connected()){res.status(409).json({error:'The SCOUT desktop app is not running on this host, so there is nothing to send that to.',code:'shell-offline'});return}
+ shell.queue(command);
+ audit.record(accessPrincipal(res),'shell.command',command);
+ res.json({queued:command});
+});
+// Only the shell on this very machine checks in: a loopback socket, and no Origin header — every
+// browser sends one with a POST, so no web page (not even one on this PC) can pose as the shell.
+app.post('/api/shell/heartbeat',async(req,res)=>{
+ if(!isLoopbackAddress(req.socket.remoteAddress)||req.get('origin')){res.status(403).json({error:'Only the SCOUT desktop app on this machine checks in here.',code:'not-the-shell'});return}
+ const wasConnected=shell.connected();
+ const {reply,changed,actions}=await shell.heartbeat(req.body);
+ // A radar shortcut pressed in the desktop app: autozoom is a radar setting every output shares.
+ if(actions.includes('toggle-autozoom')){
+  try{
+   const next=radarsSchema.parse({...radars,display:{...(radars?.display||{}),autozoom:!radars?.display?.autozoom}});
+   await writeFile('config/radars.json.tmp',JSON.stringify(next,null,2));
+   await rename('config/radars.json.tmp','config/radars.json');
+   radars=next;
+   console.log(`[shell] radar autozoom ${next.display.autozoom?'on':'off'} (shortcut)`);
+   broadcast();
+  }catch(error:any){console.warn(`[shell] could not toggle the radar autozoom: ${error?.message}`)}
+ }
+ if(!wasConnected) console.log(`[shell] the SCOUT desktop app connected (version ${shell.view().report?.version||'unknown'})`);
+ if(changed) broadcast();
+ res.type('text/plain').send(reply);
 });
 app.get('/api/cs2',async(req,res)=>{
  if(!signedInRead(req,res))return;
@@ -1277,7 +1374,7 @@ app.put('/api/controls',async(req,res)=>{
  const before=controls.scene;
  try {await saveControls(parsed.data);audit.record(accessPrincipal(res),'controls.update',`${before} → ${parsed.data.scene}`);res.json(controls)}catch{res.status(500).json({error:'Could not save controls'});return}
  // Fire and forget: OBS being slow or absent must never delay the operator's scene change.
- if(controls.scene!==before) void obs.onScoutScene(controls.scene);
+ if(controls.scene!==before){void obs.onScoutScene(controls.scene);void vmix.onScoutScene(controls.scene)}
 });
 // Radar calibration + custom images are operator data: the admin panel's Custom radars editor PUTs
 // here, the file is replaced atomically, and every output view re-renders with the new radar.
@@ -1352,6 +1449,117 @@ app.post('/api/obs/refresh-overlay',async(req,res)=>{
  if(!permit(res,'control')||!requireControl(req,res))return;
  try {const refreshed=await obs.refreshOverlay();audit.record(accessPrincipal(res),'obs.overlay.refresh',refreshed.join(', '));res.json({refreshed})}catch(error:any){res.status(502).json({error:error.message})}
 });
+// ---- Error reports (server/reports.ts) ----
+const reportEndpoint=process.env.SCOUT_REPORTS_URL||(platformUrl?platformUrl.replace(/\/+$/,'')+'/api/reports':'https://scoutcs2.xyz/api/reports');
+const reporter=await new ErrorReporter({endpoint:reportEndpoint,version:hostVersion,platform:process.platform,settingsFile:path.join('config','reports.json'),secrets:reportSecrets}).load();
+if(surface==='host') reportError=(source,error)=>reporter.capture(source,error);
+try{
+ const crash=JSON.parse(await readFile('config/last-crash.json','utf8'));
+ await unlink('config/last-crash.json').catch(()=>{});
+ const crashed=new Error(`[previous run crashed] ${crash.message}`);crashed.stack=crash.stack||crashed.message;
+ reportError('host',crashed);
+ console.warn(`[reports] the previous run of the host stopped with an error: ${crash.message}`);
+}catch{}
+app.get('/api/reports/settings',(req,res)=>{if(!signedInRead(req,res))return;res.json(reporter.view())});
+app.put('/api/reports/settings',async(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ if(!ownerOnly(res))return;
+ if(typeof req.body?.enabled!=='boolean'){res.status(400).json({error:'enabled must be true or false'});return}
+ await reporter.setEnabled(req.body.enabled);
+ audit.record(accessPrincipal(res),'reports.settings',req.body.enabled?'error reports on':'error reports off');
+ console.log(`[reports] error reports ${req.body.enabled?'on — sent to '+reportEndpoint:'off'}`);
+ res.json(reporter.view());
+});
+// Script errors from this host's panel and overlay pages. Same origin only, a few per minute per address.
+const clientErrorTimes=new Map<string,number[]>();
+app.post('/api/errors',(req,res)=>{
+ if(!req.get('origin')||!sameOrigin(req)){res.sendStatus(403);return}
+ const address=req.socket.remoteAddress||'unknown',now=Date.now();
+ const times=(clientErrorTimes.get(address)||[]).filter(at=>at>now-60_000);
+ if(times.length>=20){res.sendStatus(429);return}
+ times.push(now);clientErrorTimes.set(address,times);if(clientErrorTimes.size>200) clientErrorTimes.clear();
+ const source=req.body?.source==='output'?'output':'panel';
+ const message=typeof req.body?.message==='string'?req.body.message.slice(0,500):'';
+ if(!message){res.sendStatus(400);return}
+ const error=new Error(message);error.stack=typeof req.body?.stack==='string'?req.body.stack.slice(0,4000):message;
+ reportError(source,error);
+ res.sendStatus(204);
+});
+// The website's inbox: reports from venue hosts that switched them on. Public, so it is bounded:
+// ten reports per request, sixty requests an hour per address, and a fixed number kept.
+const inbox=new ReportInbox(path.join('recordings','reports','reports.jsonl'));
+const inboxTimes=new Map<string,number[]>();
+app.post('/api/reports',async(req,res)=>{
+ const address=clientAddress(req),now=Date.now();
+ const times=(inboxTimes.get(address)||[]).filter(at=>at>now-60*60_000);
+ if(times.length>=60){res.sendStatus(429);return}
+ times.push(now);inboxTimes.set(address,times);if(inboxTimes.size>2000) inboxTimes.clear();
+ const list=Array.isArray(req.body?.reports)?req.body.reports.slice(0,10):[];
+ const reports=list.map((item:unknown)=>reportSchema.safeParse(item)).filter((parsed:any)=>parsed.success).map((parsed:any)=>({...parsed.data,firstAt:parsed.data.firstAt??now,lastAt:parsed.data.lastAt??now}));
+ if(!reports.length){res.status(400).json({error:'No valid reports'});return}
+ await inbox.add(reports.map((report:any)=>({...report,message:scrub(report.message),stack:scrub(report.stack)})),now);
+ res.status(202).json({received:reports.length});
+});
+app.get('/api/reports',async(req,res)=>{const owner=await requirePlatformOwner(req,res);if(!owner)return;res.json({reports:await inbox.list()})});
+// ---- Updates (server/updates.ts): check the website's release channel, download and verify the
+// installer, and have the desktop app run it. Only on a local host: the website is the channel.
+const updateSource=process.env.SCOUT_UPDATE_URL||(platformUrl?platformUrl.replace(/\/+$/,'')+'/api/updates/latest':DEFAULT_UPDATE_URL);
+const updates=await new UpdateManager({current:hostVersion,source:updateSource,dir:path.join('config','updates'),settingsFile:path.join('config','updates.json'),changed:()=>broadcast()}).load();
+if(surface==='host'&&process.env.SCOUT_UPDATES!=='off') updates.start();
+app.get('/api/updates',(req,res)=>{if(!signedInRead(req,res))return;res.json(updates.view())});
+app.post('/api/updates/check',async(req,res)=>{if(!sameOrigin(req)){res.sendStatus(403);return}if(!ownerOnly(res))return;res.json(await updates.check())});
+app.put('/api/updates/settings',async(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ if(!ownerOnly(res))return;
+ if(typeof req.body?.autoCheck!=='boolean'){res.status(400).json({error:'autoCheck must be true or false'});return}
+ await updates.setAutoCheck(req.body.autoCheck);audit.record(accessPrincipal(res),'updates.settings',req.body.autoCheck?'automatic checks on':'automatic checks off');res.json(updates.view());
+});
+app.post('/api/updates/download',async(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ if(!ownerOnly(res))return;
+ try{const view=await updates.fetchInstaller();audit.record(accessPrincipal(res),'updates.download',`${view.download.version} · ${view.download.state}`);res.status(view.download.state==='failed'?502:200).json(view)}
+ catch(error:any){res.status(409).json({error:error.message})}
+});
+app.post('/api/updates/install',async(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ if(!ownerOnly(res))return;
+ const file=await updates.readyInstaller();
+ if(!file){res.status(409).json({error:'Download and verify the update first.'});return}
+ const absolute=path.resolve(file);
+ if(!shell.connected()){res.status(409).json({error:`The SCOUT desktop app is not running, so it cannot install the update. Run ${absolute} yourself.`,file:absolute});return}
+ shell.queueInstall(absolute);
+ audit.record(accessPrincipal(res),'updates.install',updates.view().download.version||'');
+ console.log(`[updates] installing ${updates.view().download.version}: the desktop app runs the installer and SCOUT restarts`);
+ res.json({installing:true,file:absolute});
+});
+const vmixView=()=>({config:vmixConfig,status:vmix.status()});
+app.get('/api/vmix',(req,res)=>{if(!signedInRead(req,res))return;res.json(vmixView())});
+app.put('/api/vmix',async(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ if(!ownerOnly(res))return;
+ const parsed=vmixConfigSchema.safeParse(req.body);
+ if(!parsed.success){res.status(400).json({error:'Invalid vMix settings: '+parsed.error.issues.map(issue=>`${issue.path.join('.')||'settings'} ${issue.message}`).slice(0,4).join('; ')});return}
+ try {
+  await mkdir('config',{recursive:true});
+  await writeFile('config/vmix.json.tmp',JSON.stringify(parsed.data,null,2));
+  await rename('config/vmix.json.tmp','config/vmix.json');
+  vmixConfig=parsed.data;vmix.configure(vmixConfig);
+  audit.record(accessPrincipal(res),'vmix.settings.update',`${vmixConfig.enabled?'enabled':'disabled'} · ${Object.values(vmixConfig.sceneMap).filter(Boolean).length} scene mappings`);
+  broadcast();res.json(vmixView());
+ }catch{res.status(500).json({error:'Could not save the vMix settings'})}
+});
+app.post('/api/vmix/switch',async(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ if(!permit(res,'control')||!requireControl(req,res))return;
+ const input=typeof req.body?.input==='string'?req.body.input.trim().slice(0,200):'';
+ if(!input){res.status(400).json({error:'Choose a vMix input'});return}
+ try {const done=await vmix.switchTo(input);audit.record(accessPrincipal(res),'vmix.input.switch',done.title||done.number);res.json({ok:true,...vmixView()})}catch(error:any){res.status(502).json({error:error.message})}
+});
+app.post('/api/vmix/refresh-overlay',async(req,res)=>{
+ if(!sameOrigin(req)){res.sendStatus(403);return}
+ if(!permit(res,'control')||!requireControl(req,res))return;
+ try {const refreshed=await vmix.refreshOverlay();audit.record(accessPrincipal(res),'vmix.overlay.refresh',refreshed.join(', '));res.json({refreshed})}catch(error:any){res.status(502).json({error:error.message})}
+});
 if(process.env.NODE_ENV==='production'){
   const distDir=resolveDistDir();
   // Log once so a mis-configured SCOUT_APP_ROOT is diagnosable from the host log
@@ -1376,6 +1584,7 @@ if(process.env.NODE_ENV==='production'){
 app.use((err:any,req:any,res:any,next:any)=>{
   // Log the real cause — the previous generic message hid missing-dist and JSON errors.
   console.error(`[host] request error: ${req.method} ${req.path} ${err?.message||err} status=${err?.status||500} stack=${err?.stack||''}`);
+  if(!(Number(err?.status)>=400&&Number(err?.status)<500)) reportError('host',err);
   // A handler that failed after it began answering cannot be given a second response; Express's own
   // final handler closes that connection.
   if(res.headersSent){next(err);return}

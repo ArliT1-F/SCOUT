@@ -8,12 +8,14 @@
 //! * [`plan`] — the pure decision (cover the game / hide) and the [`plan::Tracker`] that applies it without flicker,
 //! * [`config`] — command line and environment parsing, URL and window-title matching,
 //! * [`licence`] — the host's licence answer, parsed and turned into "may this launcher run".
+//! * [`remote`] — the check-in with the host: the app's overlay switch, hotkeys and commands.
 //!
 //! The Tauri application (`../src`) only observes Windows, asks these functions what to do, and does it.
 pub mod config;
 pub mod geometry;
 pub mod licence;
 pub mod plan;
+pub mod remote;
 
 pub use config::ShellConfig;
 pub use geometry::{Rect, Target};
