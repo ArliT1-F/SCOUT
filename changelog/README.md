@@ -1,58 +1,43 @@
-# Release notes
+# Changelog posts
 
-One Markdown file per version, named after it: `changelog/0.2.0.md`. The website shows them at
-`/releases`, `/releases/<version>` and `/changelogs`, newest version first, and a browser that opens
-`/api/updates/latest` sees the newest release that has an installer (server/changelog.ts,
-src/releases-page.tsx). This file is not a release: `README.md` is skipped.
+A dated note about any change to SCOUT, with or without an app release: a website security fix, a
+change to accounts or sign-in, new docs, an outage write-up. One Markdown file per post, named however
+you like (`2026-12-02-sign-in-hardening.md` keeps the folder in order). The website shows them at
+`/changelogs`, newest first, mixed with the app releases from `releases/`. This file is not a post:
+`README.md` is skipped.
 
-Files here are deployed with the website, so they survive a redeploy. Notes typed into
-Operations → Launcher releases only live in the server's data folder; when both exist for the same
-version, the file's notes win.
+Files here deploy with the website, so a post goes live with the next deploy and survives redeploys.
+An app update is **not** needed and installed apps are not told about posts.
 
 ## Front matter
 
-Optional, between two `---` lines at the very top:
+Between two `---` lines at the very top:
 
 ```markdown
 ---
-version: 0.2.0
-title: Radar and vMix
+title: Sign-in is protected against session fixation
 date: 2026-12-02
-url: https://example.com/SCOUT-Setup-0.2.0.exe
-sha256: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-size: 48213504
+tags: Website, Security
+release: 0.2.0
 ---
 ```
 
 | Key | Meaning |
 | --- | --- |
-| `version` | Defaults to the file name. `0.2.0`, or `0.2.0-beta.1` for a pre-release. |
-| `title` | A headline for the release. Defaults to "SCOUT 0.2.0". |
-| `date` | `YYYY-MM-DD`. |
-| `url` | Where the installer is (`https://…`, or `/download/…` on this site). Without it the release is notes only, unless a release of the same version was published from Operations. |
-| `sha256` | The installer's SHA-256. Installed apps download and install a release by themselves **only** when it has one. `Get-FileHash .\SCOUT-Setup-0.2.0.exe` prints it on Windows, `sha256sum` elsewhere. |
-| `size` | The installer's size in bytes. |
+| `title` | Required. The post's headline. |
+| `date` | Required. `YYYY-MM-DD`; the changelog is ordered by it. |
+| `tags` | Optional, comma-separated, up to four: `Website`, `Security`, `Accounts`, `Docs`, `App`… Visitors can filter the changelog by them. |
+| `release` | Optional. The app version this post is about. That release is then not listed a second time on `/changelogs`, and the post links to its release page. |
 
-A file with a bad front matter value is skipped and the reason is logged as `[changelog] …`.
+The post's address on the page is `/changelogs#<file name without .md>`, so keep the file name once a
+post is published. A file with a missing or bad value is skipped and the reason is logged as
+`[changelog] …`.
 
-## The notes
+## The text
 
 Plain Markdown after the front matter: headings, lists (`-`, `1.`, `- [x]`), **bold**, *italic*,
-`code`, fenced code blocks, links, images, block quotes, tables and `---` rules. The first paragraph is
-the summary shown in the release list and inside the app, so make it a sentence that stands on its own.
-Raw HTML is shown as text, not run.
+`code`, fenced code blocks, links, images, block quotes, tables and `---` rules. The first paragraph
+should stand on its own: it is what a reader skims. Raw HTML is shown as text, not run.
 
-A good shape:
-
-```markdown
-A sentence that sums up the release.
-
-## New
-- …
-
-## Improved
-- …
-
-## Fixed
-- …
-```
+For a security fix, say what was affected, since when, and whether anyone has to do anything — without
+details that would help someone use the issue against an installation that has not updated.

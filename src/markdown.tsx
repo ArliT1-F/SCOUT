@@ -1,6 +1,6 @@
 import React from 'react';
 
-// A small Markdown renderer for release notes (changelog/<version>.md, src/releases-page.tsx).
+// A small Markdown renderer for release notes and changelog posts (releases/, changelog/, src/releases-page.tsx).
 //
 // It parses to a tree and renders React elements: no HTML string is ever injected, so a note cannot
 // carry a script, an iframe or an event handler. Raw HTML in the source shows as text. Links keep only

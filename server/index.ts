@@ -182,9 +182,9 @@ const licence=new LicenceMonitor({
 // Launcher distribution and health (server/operations.ts). Releases are published by an owner from
 // the Operations tab; the files themselves live in public/download/, which is gitignored.
 const releases=await new ReleaseRegistry('recordings/ops/releases.json','public/download').load();
-// What the website shows at /releases and /changelogs, and offers installed apps: changelog/<version>.md
-// from the repository merged with the releases above (server/changelog.ts).
-const releaseNotes=new ReleaseNotes(appPath('changelog'),()=>releases.list());
+// App releases (releases/<version>.md merged with the releases above) for /releases and installed apps,
+// and changelog posts (changelog/*.md) for /changelogs (server/changelog.ts).
+const releaseNotes=new ReleaseNotes({releases:appPath('releases'),changelog:appPath('changelog')},()=>releases.list());
 // The download the website hands an approved account: the newest release that has an installer.
 const downloadOffer=async()=>{
  const latest=latestInstallable(await releaseNotes.catalog());
@@ -506,13 +506,18 @@ app.get('/api/updates/latest',async(req,res,next)=>{
  if(!latest){res.status(404).json({error:'No release has been published yet.',releases:'/releases'});return}
  res.json({release:{version:latest.version,title:latest.title,url:latest.url,notes:latest.summary,notesUrl:`/releases/${encodeURIComponent(latest.version)}`,sha256:latest.sha256,sizeBytes:latest.sizeBytes,publishedAt:latest.date}});
 });
-// Every release and its notes, newest first: /releases and /changelogs read these. Public, like the notes.
+// Every app release and its notes, newest first: /releases reads these. Public, like the notes.
 const releaseJson=(release:ReleaseView,latest:ReleaseView|null)=>({...release,latest:release.version===latest?.version});
 app.get('/api/releases',async(_req,res)=>{
  const catalog=await releaseNotes.catalog();
  const latest=latestInstallable(catalog);
  res.set('Cache-Control','public, max-age=60');
  res.json({releases:catalog.map(release=>releaseJson(release,latest)),latest:latest?.version??null});
+});
+// The changelog: posts about any change (a website fix needs no app release) and the app releases.
+app.get('/api/changelog',async(_req,res)=>{
+ res.set('Cache-Control','public, max-age=60');
+ res.json({entries:await releaseNotes.feed()});
 });
 app.get('/api/releases/:version',async(req,res)=>{
  const catalog=await releaseNotes.catalog();

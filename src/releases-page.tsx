@@ -4,8 +4,9 @@ import {SiteNav, SiteFooter, useDocumentMeta} from './site';
 import {Markdown} from './markdown';
 
 // scoutcs2.xyz/releases, /releases/<version>, /changelogs, and /api/updates/latest when a browser opens
-// it. The notes are changelog/<version>.md in the repository (server/changelog.ts), merged with the
-// releases published from Operations, and rendered as Markdown (src/markdown.tsx).
+// it. App releases are releases/<version>.md in the repository merged with the releases published from
+// Operations; the changelog is changelog/*.md posts (a website fix needs no app release) plus those
+// releases (server/changelog.ts). Everything is rendered as Markdown (src/markdown.tsx).
 //
 // The installer itself stays behind the closed-beta account: these pages link to /download, they do
 // not hand out the file. They do show the SHA-256, so anyone can check the file they were given.
@@ -202,48 +203,77 @@ function ReleaseDetailPage({version}:{version:string}){
 }
 
 // ---------------------------------------------------------------- /changelogs
-export const versionAnchor=(version:string)=>'v'+version.replace(/[^0-9A-Za-z]+/g,'-');
-export function Changelog({releases}:{releases:ReleaseView[]}){
- const [active,setActive]=useState(releases[0]?.version||'');
- useEffect(()=>{
-  if(typeof IntersectionObserver==='undefined'||!releases.length) return;
-  const observer=new IntersectionObserver(entries=>{const visible=entries.filter(entry=>entry.isIntersecting).sort((a,b)=>a.boundingClientRect.top-b.boundingClientRect.top)[0];if(visible) setActive((visible.target as HTMLElement).dataset.version||'')},{rootMargin:'-15% 0px -75% 0px'});
-  for(const release of releases){const node=document.getElementById(versionAnchor(release.version));if(node) observer.observe(node)}
-  return ()=>observer.disconnect();
- },[releases]);
- if(!releases.length) return <EmptyReleases/>;
+// Posts about any change (changelog/*.md: a website fix needs no app release) and the app releases,
+// newest first. A tag filter narrows it; the filter lives in the address (?tag=security) so it can be
+// shared.
+export interface ChangelogEntry {id:string;kind:'post'|'release';title:string;date:number|null;tags:string[];notes:string;summary:string;version:string|null}
+export const RELEASE_TAG='App release';
+const tagSlug=(tag:string)=>tag.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+/** The tags to filter by, most used first, app releases always last. */
+export function changelogTags(entries:ChangelogEntry[]):string[]{
+ const counts=new Map<string,number>();
+ for(const entry of entries) for(const tag of entry.tags) if(tag!==RELEASE_TAG) counts.set(tag,(counts.get(tag)||0)+1);
+ const tags=[...counts.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([tag])=>tag);
+ return entries.some(entry=>entry.kind==='release')?[...tags,RELEASE_TAG]:tags;
+}
+const monthOf=(ms:number|null)=>ms===null?'Undated':new Date(ms).toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
+export function Changelog({entries,tag,onTag}:{entries:ChangelogEntry[];tag:string|null;onTag:(tag:string|null)=>void}){
+ if(!entries.length) return <section className="site-card rel-empty">
+  <span className="site-card-icon"><History size={17}/></span>
+  <h2>Nothing in the changelog yet</h2>
+  <p>Changes to SCOUT, the website and your account appear here as they ship.</p>
+ </section>;
+ const tags=changelogTags(entries);
+ const shown=tag?entries.filter(entry=>entry.tags.some(item=>tagSlug(item)===tag)):entries;
+ const months:{month:string;entries:ChangelogEntry[]}[]=[];
+ for(const entry of shown){const month=monthOf(entry.date);const last=months[months.length-1];if(last?.month===month) last.entries.push(entry);else months.push({month,entries:[entry]})}
  return <div className="docs-main rel-changelog">
-  <aside className="docs-toc" aria-label="Versions">
-   <div className="docs-toc-title"><History size={15}/>Versions</div>
+  <aside className="docs-toc rel-filter" aria-label="Filter the changelog">
+   <div className="docs-toc-title"><History size={15}/>Show</div>
    <div className="docs-toc-group">
-    {releases.map(release=><a key={release.version} href={`#${versionAnchor(release.version)}`} className={active===release.version?'active':''}>
-     v{release.version}{release.latest&&<span className="rel-toc-latest">Latest</span>}
-    </a>)}
+    <a href="/changelogs" className={tag===null?'active':''} aria-current={tag===null?'true':undefined} onClick={event=>{event.preventDefault();onTag(null)}}>Everything<span className="rel-count">{entries.length}</span></a>
+    {tags.map(item=>{const slug=tagSlug(item);const count=entries.filter(entry=>entry.tags.includes(item)).length;return <a key={slug} href={`/changelogs?tag=${slug}`} className={tag===slug?'active':''} aria-current={tag===slug?'true':undefined} onClick={event=>{event.preventDefault();onTag(slug)}}>{item}<span className="rel-count">{count}</span></a>})}
    </div>
   </aside>
   <article className="docs-article">
-   {releases.map(release=><section key={release.version} id={versionAnchor(release.version)} data-version={release.version} className="rel-log-entry">
-    <div className="rel-hero-top"><span className="rel-version-chip">v{release.version}</span><Badges release={release}/>{release.date!==null&&<time dateTime={new Date(release.date).toISOString().slice(0,10)}>{formatDate(release.date)}</time>}</div>
-    <h2><a href={`#${versionAnchor(release.version)}`}>{release.title||`SCOUT ${release.version}`}</a></h2>
-    {release.notes?<Markdown source={release.notes} headingOffset={1} idPrefix={versionAnchor(release.version)+'-'} className="md rel-notes"/>:<p className="rel-status">No notes were written for this release.</p>}
-    <a className="rel-permalink" href={releasePath(release.version)}>Release page for v{release.version}<ArrowRight size={13}/></a>
+   {!shown.length&&<p className="rel-status">Nothing is tagged like that. <a href="/changelogs" onClick={event=>{event.preventDefault();onTag(null)}}>Show everything</a>.</p>}
+   {months.map(group=><section key={group.month} className="rel-month" aria-label={group.month}>
+    <h2 className="rel-month-title">{group.month}</h2>
+    {group.entries.map(entry=><section key={entry.id} id={entry.id} className={'rel-log-entry '+entry.kind}>
+     <div className="rel-hero-top">
+      {entry.date!==null&&<time dateTime={new Date(entry.date).toISOString().slice(0,10)}>{formatDate(entry.date)}</time>}
+      {entry.kind==='release'&&<span className="rel-version-chip">v{entry.version}</span>}
+      {entry.tags.map(item=><span key={item} className={'rel-tag'+(item===RELEASE_TAG?' release':'')}>{item}</span>)}
+     </div>
+     <h3><a href={`#${entry.id}`}>{entry.title}</a></h3>
+     {entry.notes?<Markdown source={entry.notes} headingOffset={2} idPrefix={entry.id+'-'} className="md rel-notes"/>:<p className="rel-status">No notes were written for this release.</p>}
+     {entry.version&&<a className="rel-permalink" href={releasePath(entry.version)}>{entry.kind==='release'?'Release page':'Release notes'} for v{entry.version}<ArrowRight size={13}/></a>}
+    </section>)}
    </section>)}
   </article>
  </div>;
 }
 function ChangelogPage(){
- useDocumentMeta({title:'Changelog — SCOUT',description:'Everything that changed in SCOUT, version by version.',robots:'index, follow'});
- const load=useJson('/api/releases',body=>(Array.isArray(body?.releases)?body.releases:[]) as ReleaseView[]);
+ useDocumentMeta({title:'Changelog — SCOUT',description:'Everything that changes in SCOUT: the app, the website and accounts, newest first.',robots:'index, follow'});
+ const load=useJson('/api/changelog',body=>(Array.isArray(body?.entries)?body.entries:[]) as ChangelogEntry[]);
+ const [tag,setTag]=useState<string|null>(()=>new URLSearchParams(location.search).get('tag'));
+ const choose=(next:string|null)=>{
+  setTag(next);
+  const params=new URLSearchParams(location.search);
+  if(next) params.set('tag',next);else params.delete('tag');
+  const query=params.toString();
+  history.replaceState(history.state,'',location.pathname+(query?`?${query}`:''));
+ };
  useEffect(()=>{if(load.state==='ready'&&location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView()},[load.state]);
  return <Shell wide>
   <div className="site-page-head">
    <span className="site-section-eyebrow">CHANGELOG</span>
    <h1>What’s new in SCOUT</h1>
-   <p>Every change, newest first. Each version also has its <a href="/releases">own release page</a> with the installer’s checksum.</p>
+   <p>Every change, newest first: the app, the website and your account. App versions also have their <a href="/releases">own release pages</a> with the installer’s checksum.</p>
   </div>
   <Status load={load} what="changelog"/>
-  {load.state==='ready'&&<Changelog releases={load.data}/>}
-  {load.state==='missing'&&<EmptyReleases/>}
+  {load.state==='ready'&&<Changelog entries={load.data} tag={tag} onTag={choose}/>}
+  {load.state==='missing'&&<Changelog entries={[]} tag={null} onTag={choose}/>}
  </Shell>;
 }
 

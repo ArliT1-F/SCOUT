@@ -9,8 +9,8 @@ export function websitePathAllowed(path:string){
  if(path==='/healthz'||path==='/api/healthz'||path==='/api/surface')return true;
  // The release channel installed apps update from (server/updates.ts).
  if(path==='/api/updates/latest')return true;
- // Release notes for /releases and /changelogs (server/changelog.ts): public, like the pages.
- if(path==='/api/releases'||/^\/api\/releases\/[^/]+$/.test(path))return true;
+ // App releases for /releases and the changelog for /changelogs (server/changelog.ts): public, like the pages.
+ if(path==='/api/releases'||path==='/api/changelog'||/^\/api\/releases\/[^/]+$/.test(path))return true;
  // The inbox for opt-in error reports from venue hosts (server/reports.ts); reading it is owner-only.
  if(path==='/api/reports')return true;
  if(path.startsWith('/api/beta/'))return !/^\/api\/beta\/(link|license)(\/|$)/.test(path);
