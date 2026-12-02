@@ -21,7 +21,9 @@ page and a GSI push.
 
 `/download` shows the installer only to an approved account. Where the URL comes from, in order:
 
-1. **A release published on the host** — the operator's **Operations** tab (`POST /api/ops/releases`).
+1. **A release on the website's release list** — the newest version that has an installer, from
+   `changelog/<version>.md` (its `url:`) or from the operator's **Operations** tab
+   (`POST /api/ops/releases`). See *Release notes* below.
    Publish a file that is on this machine (`public/download/SCOUT-Setup-0.4.1.exe` → served as
    `/download/SCOUT-Setup-0.4.1.exe`) or an external URL (a CDN, an object store, a GitHub release).
    The host counts the downloads it serves, so the Operations tab answers "how is the beta going".
@@ -33,6 +35,19 @@ In hosted mode (`SCOUT_BETA_API_URL`) the account service owns the download; the
 release published on the host, which still wins, because that is the file the operator is standing
 next to. Retiring a release (`DELETE /api/ops/releases/:version`) drops `/download` back to the
 next source, which is the rollback path: republish the previous version.
+
+## Release notes
+
+Write `changelog/<version>.md` (front matter and Markdown; `changelog/README.md` has the format) and
+merge it with the release. The website shows it at `/releases`, `/releases/<version>` and
+`/changelogs`, and a browser that opens `/api/updates/latest` sees the release installed apps are
+offered, with its notes. SCOUT apps still get JSON from that address (they send
+`Accept: application/json`; `?format=json` forces it in a browser).
+
+Put the installer's `url:` and `sha256:` in the file to make it an update installed apps install by
+themselves. A file deploys with the website, so it survives a redeploy; a release typed into Operations
+lives in `recordings/ops/releases.json`, which Render's free tier does not keep between deploys. When
+both exist for a version, the file's notes win, and its installer wins when it names one.
 
 ## Version numbers
 

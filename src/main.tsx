@@ -22,6 +22,7 @@ import {demo,demoEvents} from './demo';
 import {UnlockScreen,SessionPill,apiFetch,setDeniedHandler,forgetToken} from './session';
 import {Hud,Mark} from './hud';
 import {SiteRouter,LauncherLinkCard,BetaApplicationsPanel,LoginPage,MovedDashboardPage,isSiteRoute,type SiteRoute} from './site';
+import {ReleasesRouter,releaseRouteFor} from './releases-page';
 import {ScoutMark} from './logo';
 import {OperationsPanel} from './ops-panel';
 import {PlatformAdminPage} from './platform-admin';
@@ -51,6 +52,9 @@ const isOutputRoute=OUTPUT_ROUTES.includes(location.pathname.replace(/\/+$/,'')|
 //   * the outputs: /obs and /game, public so an OBS browser source never needs a token.
 const trimmedPath=location.pathname.replace(/\/+$/,'')||'/';
 const siteRoute:SiteRoute|null=isSiteRoute(trimmedPath)?trimmedPath:null;
+// Release notes (src/releases-page.tsx): /releases, /releases/<version>, /changelogs, and the update
+// channel's own address when a browser opens it.
+const releaseRoute=releaseRouteFor(location.pathname);
 const isPlatformAdminRoute=trimmedPath==='/admin';
 const isAppHomeRoute=trimmedPath==='/app';
 // /app opens the same panel on its Dashboard section: the desktop app shows exactly one window.
@@ -251,6 +255,7 @@ const events=demoMode?demoKills(now):previewReplay?replayFrame!.events:data?.eve
 // The panel itself is behind the host's session. The output routes above are not: an OBS browser source
 // on another machine has no token and must keep loading /obs and its feed.
 if(siteRoute)return <SiteRouter route={siteRoute}/>;
+if(releaseRoute)return <ReleasesRouter route={releaseRoute}/>;
 if(isPlatformAdminRoute)return <PlatformAdminPage/>;
 // /dashboard was the website's account desk. It is the app's now; old bookmarks (and any launcher
 // that still prints the old verification link) get an explanation, or the code form they came for.
@@ -320,4 +325,4 @@ function RadarOutput({state,radars,sides,config,now,connected,signal}:{state:any
 }
 function Output(props:React.ComponentProps<typeof Hud>){const [scale,setScale]=useState(Math.min(innerWidth/1920,innerHeight/1080));useEffect(()=>{document.documentElement.classList.add('output-root');document.body.classList.add('output-body');const resize=()=>setScale(Math.min(innerWidth/1920,innerHeight/1080));addEventListener('resize',resize);return()=>removeEventListener('resize',resize)},[]);return <>{showChecker&&<div className="checker-backdrop" aria-hidden="true"/>}<div className="output-canvas" style={{transform:`translate(-50%,-50%) scale(${scale})`}}><Hud {...props}/></div></>}
 // Public pages never mount the host's WebSocket/session hooks.
-createRoot(document.getElementById('root')!).render(siteRoute?<SiteRouter route={siteRoute}/>:isPlatformAdminRoute?<PlatformAdminPage/>:<App/>);
+createRoot(document.getElementById('root')!).render(siteRoute?<SiteRouter route={siteRoute}/>:releaseRoute?<ReleasesRouter route={releaseRoute}/>:isPlatformAdminRoute?<PlatformAdminPage/>:<App/>);

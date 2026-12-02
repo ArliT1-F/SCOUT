@@ -35,6 +35,7 @@ import {LicenceMonitor} from './licensing.js';
 import {PlatformStore,isPlatformOwner,platformOwnerEmail,normalizeEmail,METRIC_KINDS,type MetricKind,type MetricEvent,configHash} from './platform.js';
 import {PlatformDeviceService,PlatformSyncAgent,SyncOutbox} from './platform-sync.js';
 import {ReleaseRegistry,RequestLog,healthSnapshot} from './operations.js';
+import {ReleaseNotes,latestInstallable,type ReleaseView} from './changelog.js';
 import {loadEnvFile} from './env.js';
 import {createAccountService} from './account-service.js';
 import {supabaseConfiguration} from './supabase-store.js';
@@ -181,6 +182,14 @@ const licence=new LicenceMonitor({
 // Launcher distribution and health (server/operations.ts). Releases are published by an owner from
 // the Operations tab; the files themselves live in public/download/, which is gitignored.
 const releases=await new ReleaseRegistry('recordings/ops/releases.json','public/download').load();
+// What the website shows at /releases and /changelogs, and offers installed apps: changelog/<version>.md
+// from the repository merged with the releases above (server/changelog.ts).
+const releaseNotes=new ReleaseNotes(appPath('changelog'),()=>releases.list());
+// The download the website hands an approved account: the newest release that has an installer.
+const downloadOffer=async()=>{
+ const latest=latestInstallable(await releaseNotes.catalog());
+ return latest&&{url:latest.url!,version:`SCOUT-Setup-${latest.version}.exe`,notes:latest.summary||(latest.date?`Released ${new Date(latest.date).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})}`:''),releaseNotes:`/releases/${encodeURIComponent(latest.version)}`};
+};
 const requests=new RequestLog();
 const startedAt=Date.now();
 // What /healthz and the operations tab report: the manifest next to the program. The installer writes
@@ -486,11 +495,33 @@ app.get('/api/beta/license',async(req,res)=>{
 // Machine-readable liveness for a supervisor: no panel session, no match data, no secrets.
 // The release channel installed apps update from (server/updates.ts). Public: it names a version and a
 // download address the /download folder already serves, plus the installer's SHA-256.
-app.get('/api/updates/latest',(req,res)=>{
- const latest=releases.latest();
- if(!latest){res.status(404).json({error:'No release has been published yet.'});return}
+// A browser asking for it (Accept: text/html) gets the page that shows the same release instead
+// (src/releases-page.tsx); ?format=json forces the JSON. Installed apps ask for application/json.
+const wantsPage=(req:express.Request)=>req.query.format!=='json'&&req.accepts(['json','html'])==='html';
+app.get('/api/updates/latest',async(req,res,next)=>{
+ res.vary('Accept');
+ if(wantsPage(req)){next();return}
  res.set('Cache-Control','no-store');
- res.json({release:{version:latest.version,url:latest.url,notes:latest.notes,sha256:latest.sha256??null,sizeBytes:latest.sizeBytes,publishedAt:latest.publishedAt}});
+ const latest=latestInstallable(await releaseNotes.catalog());
+ if(!latest){res.status(404).json({error:'No release has been published yet.',releases:'/releases'});return}
+ res.json({release:{version:latest.version,title:latest.title,url:latest.url,notes:latest.summary,notesUrl:`/releases/${encodeURIComponent(latest.version)}`,sha256:latest.sha256,sizeBytes:latest.sizeBytes,publishedAt:latest.date}});
+});
+// Every release and its notes, newest first: /releases and /changelogs read these. Public, like the notes.
+const releaseJson=(release:ReleaseView,latest:ReleaseView|null)=>({...release,latest:release.version===latest?.version});
+app.get('/api/releases',async(_req,res)=>{
+ const catalog=await releaseNotes.catalog();
+ const latest=latestInstallable(catalog);
+ res.set('Cache-Control','public, max-age=60');
+ res.json({releases:catalog.map(release=>releaseJson(release,latest)),latest:latest?.version??null});
+});
+app.get('/api/releases/:version',async(req,res)=>{
+ const catalog=await releaseNotes.catalog();
+ const latest=latestInstallable(catalog);
+ const wanted=String(req.params.version).replace(/^v/,'');
+ const index=wanted==='latest'?catalog.findIndex(release=>release.version===(latest??catalog[0])?.version):catalog.findIndex(release=>release.version===wanted);
+ if(index<0){res.status(404).json({error:`There is no release ${wanted}.`});return}
+ res.set('Cache-Control','public, max-age=60');
+ res.json({release:releaseJson(catalog[index],latest),newer:catalog[index-1]?.version??null,older:catalog[index+1]?.version??null});
 });
 app.get(['/healthz','/api/healthz'],(_req,res)=>{
  const gsi=feed.snapshot();
@@ -788,7 +819,7 @@ app.get('/api/ops/health',async(req,res)=>{
  });
  res.json({health:snapshot,releases:list,licence:licenceView,link:installation.view(),download:{folder:'public/download',defaultUrl:process.env.SCOUT_DOWNLOAD_URL||DEFAULT_DOWNLOAD_URL,defaultVersion:process.env.SCOUT_DOWNLOAD_VERSION||DEFAULT_DOWNLOAD_VERSION}});
 });
-const releaseSchema=z.object({version:z.string().trim().min(1).max(40),file:z.string().trim().max(160).optional(),url:z.string().trim().max(500).optional(),notes:z.string().max(400).optional(),sha256:z.string().trim().max(64).optional()}).strip();
+const releaseSchema=z.object({version:z.string().trim().min(1).max(40),file:z.string().trim().max(160).optional(),url:z.string().trim().max(500).optional(),notes:z.string().max(20000).optional(),sha256:z.string().trim().max(64).optional()}).strip();
 app.post('/api/ops/releases',async(req,res)=>{
  if(!sameOrigin(req)){res.sendStatus(403);return}
  if(!ownerOnly(res))return;
@@ -825,9 +856,9 @@ if(beta.site){
  app.get('/api/beta/status',async(req,res)=>{
   const view=await site.status(accountCookieId(req));
   view.applicationsOpen=platform.settings.applicationsOpen;view.reviewNote=platform.settings.reviewNote;
-  const latest=releases.latest();
+  const latest=await downloadOffer();
   // A published release wins over the configured default: it is the file this host actually holds.
-  if(view.download&&latest) view.download={url:latest.url,version:`SCOUT-Setup-${latest.version}.exe`,notes:latest.notes||`Published ${new Date(latest.publishedAt).toLocaleString()}`};
+  if(view.download&&latest) view.download=latest;
   res.json(view);
  });
  app.post('/api/beta/apply',async(req,res)=>{
@@ -949,10 +980,10 @@ if(beta.site){
    // The authoritative desk drives applications-open/review-note, and a published release
    // overrides the service's default download. Account and launcher answers otherwise stay upstream's.
    if(req.method==='GET'&&route==='/status'&&response.ok){
-    const latest=releases.latest();
+    const latest=await downloadOffer();
     try{
      const view=JSON.parse(text);view.applicationsOpen=platform.settings.applicationsOpen;view.reviewNote=platform.settings.reviewNote;
-     if(view.download&&latest)view.download={url:latest.url,version:`SCOUT-Setup-${latest.version}.exe`,notes:latest.notes||`Published ${new Date(latest.publishedAt).toLocaleString()}`};
+     if(view.download&&latest)view.download=latest;
      text=JSON.stringify(view);
     }catch{}
    }

@@ -79,7 +79,9 @@ export interface AccountView {
  /** Why an approved account was revoked. Only ever set when status is 'revoked'. */
  revokedReason:string|null;
 }
-export interface DownloadView {url:string;version:string;notes:string}
+export interface DownloadView {url:string;version:string;notes:string;
+ /** The release's page on the website (/releases/<version>), when its notes are published there. */
+ releaseNotes?:string}
 export interface BetaStatusView {
  mode:BetaMode;applicationsOpen:boolean;signedIn:boolean;account:AccountView|null;download:DownloadView|null;
  host:string;reviewNote:string;

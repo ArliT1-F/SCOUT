@@ -73,7 +73,7 @@ export class ReleaseRegistry {
   }
   if(!/^https?:\/\/|^\//.test(url)) return {ok:false,message:'Give either a file in the download folder or an http(s) URL.'};
   const existing=this.releases.find(entry=>entry.version===version);
-  const release:ReleaseInfo={version,file,url,notes:(input.notes||'').slice(0,400),publishedAt:this.now(),publishedBy:input.by,downloads:existing?.downloads??0,sizeBytes,sha256};
+  const release:ReleaseInfo={version,file,url,notes:(input.notes||'').trim().slice(0,20000),publishedAt:this.now(),publishedBy:input.by,downloads:existing?.downloads??0,sizeBytes,sha256};
   this.releases=[release,...this.releases.filter(entry=>entry.version!==version)];
   await this.save();
   return {ok:true,release};
