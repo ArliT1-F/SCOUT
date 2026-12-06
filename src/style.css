@@ -1305,6 +1305,7 @@ input,select{background:var(--bg-soft);border:1px solid var(--line);border-radiu
 .ops-release-form{display:flex;flex-direction:column;gap:10px}
 .ops-release-form .field{display:block}
 .ops-release-form .field>span{display:block;font-size:8px;letter-spacing:1.6px;color:var(--text-faint);margin-bottom:6px}
+.ops-release-form textarea{width:100%;resize:vertical;min-height:110px;font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}
 .ops-releases{list-style:none;margin:16px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
 .ops-releases li{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:8px;padding:11px 12px;background:var(--bg-soft)}
 .ops-releases b{font-size:12px}

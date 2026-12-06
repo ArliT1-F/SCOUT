@@ -137,6 +137,7 @@ export function SiteNav({account,link,onHost=false,section=''}:{account:AccountV
    <a href="/welcome#how">Setup</a>
    <a href="/welcome#faq">FAQ</a>
    <a href="/docs">Docs</a>
+   <a href="/changelogs">Changelog</a>
   </nav>
   <div className="site-nav-actions">
    {/* Phone-width labels: a nav that does not fit is a nav nobody reads. The long label is the
@@ -153,7 +154,7 @@ export function SiteFooter(){
  return <footer className="site-footer">
   <div className="site-footer-brand"><SiteBrand/><p>CS2 broadcast overlays for community tournaments and league nights.</p></div>
   <div className="site-footer-cols">
-   <div><b>Product</b><a href="/welcome#product">What it does</a><a href="/welcome#scenes">Broadcast scenes</a><a href="/welcome#beta">Closed beta</a><a href="/docs">Documentation</a></div>
+   <div><b>Product</b><a href="/welcome#product">What it does</a><a href="/welcome#scenes">Broadcast scenes</a><a href="/welcome#beta">Closed beta</a><a href="/docs">Documentation</a><a href="/releases">Releases</a><a href="/changelogs">Changelog</a></div>
    <div><b>Operators</b><a href="/login">Sign in</a><a href="/download">Download</a><a href="/apply">Apply for access</a></div>
    <div><b>Account</b><a href="/profile">Your profile</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
   </div>
@@ -707,6 +708,7 @@ export function DownloadCard({account,download}:{account:AccountView;download:Be
    </div>
    <a className="button primary wide" href={download?.url||'#'} target="_blank" rel="noreferrer"><Download size={15}/>Download for Windows</a>
    {download?.notes&&<p className="site-fineprint">{download.notes}</p>}
+   {download?.releaseNotes&&<p className="site-fineprint"><a href={download.releaseNotes}>What’s new in this version</a> · <a href="/changelogs">Changelog</a></p>}
    <p className="site-fineprint">The installer finds your CS2 folder and sets it up for you. Your teams, uploads and recordings are kept separately, so updates never touch them.</p>
   </>:<>
    <p className="site-card-lead">{account.status==='rejected'?'The download opens for approved organisers. This application was not approved for the closed beta.':'The download unlocks as soon as your application is approved.'}</p>

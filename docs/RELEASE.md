@@ -21,7 +21,9 @@ page and a GSI push.
 
 `/download` shows the installer only to an approved account. Where the URL comes from, in order:
 
-1. **A release published on the host** — the operator's **Operations** tab (`POST /api/ops/releases`).
+1. **A release on the website's release list** — the newest version that has an installer, from
+   `releases/<version>.md` (its `url:`) or from the operator's **Operations** tab
+   (`POST /api/ops/releases`). See *Release notes* below.
    Publish a file that is on this machine (`public/download/SCOUT-Setup-0.4.1.exe` → served as
    `/download/SCOUT-Setup-0.4.1.exe`) or an external URL (a CDN, an object store, a GitHub release).
    The host counts the downloads it serves, so the Operations tab answers "how is the beta going".
@@ -33,6 +35,24 @@ In hosted mode (`SCOUT_BETA_API_URL`) the account service owns the download; the
 release published on the host, which still wins, because that is the file the operator is standing
 next to. Retiring a release (`DELETE /api/ops/releases/:version`) drops `/download` back to the
 next source, which is the rollback path: republish the previous version.
+
+## Release notes and the changelog
+
+Two separate things, both Markdown files in the repository that deploy with the website:
+
+- **`releases/<version>.md`** — an app release. Shown at `/releases` and `/releases/<version>`; installed
+  apps are offered the newest one with an installer, and a browser that opens `/api/updates/latest`
+  sees it with its notes (apps still get JSON there: they send `Accept: application/json`, and
+  `?format=json` forces it in a browser). Put the installer's `url:` and `sha256:` in the file to make it
+  an update installed apps install by themselves. `releases/README.md` has the format.
+- **`changelog/*.md`** — a dated post about any change, with or without an app release: a website
+  security fix, an accounts change, new docs. Shown at `/changelogs` with the app releases, newest
+  first, filterable by tag. Posting one needs no app release and tells installed apps nothing.
+  `changelog/README.md` has the format.
+
+Both survive a redeploy. A release typed into Operations lives in `recordings/ops/releases.json`, which
+Render's free tier does not keep between deploys; when both exist for a version, the file's notes win,
+and its installer wins when it names one.
 
 ## Version numbers
 
