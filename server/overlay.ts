@@ -4,7 +4,7 @@ import {SCENE_IDS} from './controls.js';
 // Public-facing overlay design data. All styling values are strictly typed and colour/path fields
 // are allow-listed; an operator can personalize a broadcast without allowing saved JSON to inject CSS.
 export const FONT_FAMILIES=['Barlow Condensed','DM Sans','Arial','Oswald','Roboto','Inter'] as const;
-export const OVERLAY_WIDGET_KINDS=['event','scoreboard','radar','killfeed','rosterLeft','rosterRight','lowerThird','economy','footer','signal','phaseBanner','roundResult','phaseCard','sponsorSlot','winProbability','roundHistory','callout','text','image','shape','clock'] as const;
+export const OVERLAY_WIDGET_KINDS=['event','scoreboard','radar','killfeed','rosterLeft','rosterRight','lowerThird','economy','footer','signal','phaseBanner','roundResult','phaseCard','sponsorSlot','winProbability','roundHistory','callout','topSkin','text','image','shape','clock'] as const;
 export type OverlayWidgetKind=typeof OVERLAY_WIDGET_KINDS[number];
 const hex=z.string().regex(/^#[0-9a-fA-F]{6}$/,'use a six-digit hex colour');
 const scene=z.enum(SCENE_IDS);
@@ -141,7 +141,7 @@ export type OverlayConfig=z.infer<typeof overlaySchema>;
 export const defaultOverlay=():OverlayConfig=>overlaySchema.parse({});
 
 export function createWidget(kind:OverlayWidgetKind,id?:string):OverlayWidget {
- const nameByKind:Record<OverlayWidgetKind,string>={event:'Event header',scoreboard:'Scoreboard',radar:'Tactical radar',killfeed:'Killfeed',rosterLeft:'Left roster',rosterRight:'Right roster',lowerThird:'Player lower third',economy:'Economy bar',footer:'Broadcast footer',signal:'Signal-lost banner',phaseBanner:'Phase banner',roundResult:'Round result',phaseCard:'Phase cards',sponsorSlot:'Sponsor slot',winProbability:'Win probability',roundHistory:'Round history',callout:'Highlight callout',text:'Text overlay',image:'Image overlay',shape:'Shape overlay',clock:'Live clock'};
+ const nameByKind:Record<OverlayWidgetKind,string>={event:'Event header',scoreboard:'Scoreboard',radar:'Tactical radar',killfeed:'Killfeed',rosterLeft:'Left roster',rosterRight:'Right roster',lowerThird:'Player lower third',economy:'Economy bar',footer:'Broadcast footer',signal:'Signal-lost banner',phaseBanner:'Phase banner',roundResult:'Round result',phaseCard:'Phase cards',sponsorSlot:'Sponsor slot',winProbability:'Win probability',roundHistory:'Round history',callout:'Highlight callout',topSkin:'Most valuable skin',text:'Text overlay',image:'Image overlay',shape:'Shape overlay',clock:'Live clock'};
  const idBase=id||kind;
  return overlayWidgetSchema.parse({id:idBase,kind,name:nameByKind[kind],zIndex:kind==='text'||kind==='image'||kind==='shape'||kind==='clock'?80:20,showOn:['live'],...(kind==='text'?{text:'YOUR TEXT HERE',x:700,y:180,width:520,height:100,fontSize:48}:{}),...(kind==='image'?{x:800,y:120,width:320,height:180,fit:'contain'}:{}),...(kind==='shape'?{x:800,y:500,width:320,height:12}:{}),...(kind==='clock'?{x:850,y:180,width:220,height:90,fontSize:54}:{})});
 }

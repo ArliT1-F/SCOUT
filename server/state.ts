@@ -1,6 +1,6 @@
 import {validateGsi,sanitize,BLOCKED_KEYS,type Issue} from './schema.js';
 export type {Issue} from './schema.js';
-export interface WeaponState { name:string; type:string; state:string; ammo_clip?:number; ammo_reserve?:number }
+export interface WeaponState { name:string; type:string; state:string; ammo_clip?:number; ammo_reserve?:number; paintkit?:string }
 export interface PlayerState { steamid:string; name:string; observer_slot?:number; team:'CT'|'T'; activity?:string; state:{health:number;armor:number;helmet?:boolean;money:number;round_kills:number;round_killhs?:number;flashed?:number;burning?:number;defusekit?:boolean;equip_value?:number;round_totaldmg?:number}; weapons:Record<string,WeaponState>; match_stats:{kills:number;deaths:number;assists:number;mvps?:number;score?:number}; position?:string;forward?:string }
 // One live grenade from GSI's `grenades` block (subscribed via `allgrenades` in the cfg): a thrown,
 // bounced or burning piece of utility with a world position. `type` varies between CS2 builds and

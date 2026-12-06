@@ -16,6 +16,8 @@ import type {RadarConfig} from './radar';
 import {RadarPanel} from './radar-view';
 import {WinProbabilityBar,RoundHistoryStrip,CalloutBanner,EconomyForecast} from './insights-view';
 import type {Highlight} from '../server/insights';
+import type {SkinView} from '../server/skins';
+import {TopSkinCard} from './top-skin';
 import {buildRoster,identify,shownName,cardOf} from '../server/players';
 import {assetUrl} from './assets';
 import {SceneStage} from './stage';
@@ -63,7 +65,7 @@ function Killfeed({events,sides,pos,nameOf,now}:{events?:{kills?:KillEvent[]};si
   {kill.headshot&&<i className="kill-hs" title="Headshot">★</i>}
  </div>)}</div>;
 }
-export function Hud({state,controls,config,sides:resolved,resolvedSeries,radars,lastSeen,now=Date.now(),clockSkew=0,signal,events,highlights,demoMode=false,layout,overlay,arranging=false,onReposition,onLayerReposition}:{state:MatchState;controls:Controls;config:any;clockSkew?:number;highlights?:Highlight[];sides?:ResolvedSides;resolvedSeries?:SeriesState;radars?:RadarConfig;lastSeen?:number;now?:number;signal:boolean;events?:{kills?:KillEvent[];rounds?:RoundEvent[]};demoMode?:boolean;layout?:LayoutConfig;overlay?:OverlayConfig;arranging?:boolean;onReposition?:(key:LayoutKey,pos:LayoutElement)=>void;onLayerReposition?:(id:string,x:number,y:number)=>void}){
+export function Hud({state,controls,config,sides:resolved,resolvedSeries,radars,lastSeen,now=Date.now(),clockSkew=0,signal,events,highlights,skins,demoMode=false,layout,overlay,arranging=false,onReposition,onLayerReposition}:{state:MatchState;controls:Controls;config:any;clockSkew?:number;highlights?:Highlight[];skins?:SkinView;sides?:ResolvedSides;resolvedSeries?:SeriesState;radars?:RadarConfig;lastSeen?:number;now?:number;signal:boolean;events?:{kills?:KillEvent[];rounds?:RoundEvent[]};demoMode?:boolean;layout?:LayoutConfig;overlay?:OverlayConfig;arranging?:boolean;onReposition?:(key:LayoutKey,pos:LayoutElement)=>void;onLayerReposition?:(id:string,x:number,y:number)=>void}){
 // The current visual layer starts from its carefully tuned CSS anchor and accepts a saved position override.
 const styleOf=(key:LayoutKey)=>{const item=getWidget(overlay,key);return (item?widgetStyle(item,elementStyle(layout,key)):elementStyle(layout,key)) as React.CSSProperties|undefined};
 const widgetStyleOf=(id:string)=>{const item=getWidget(overlay,id);return item?widgetStyle(item) as React.CSSProperties:undefined};
@@ -103,6 +105,7 @@ return <div className={'hud '+(demoMode?'demo-hud':'')+(arranging?' arranging':'
  {controls.winProbability&&layerVisible('winProbability')&&view.rosters&&<WinProbabilityBar state={state} order={order} team={team as any} style={widgetStyleOf('winProbability')}/>}
  {controls.roundHistory&&layerVisible('roundHistory')&&<RoundHistoryStrip state={state} mr={Number(config?.mr)||12} otMr={Number(config?.otMr)||3} style={widgetStyleOf('roundHistory')}/>}
  {controls.callouts&&layerVisible('callout')&&<CalloutBanner highlights={highlights} now={hostNow} team={team as any} nameOf={nameOf} style={widgetStyleOf('callout')}/>}
+ {layerVisible('topSkin')&&view.rosters&&<TopSkinCard skins={skins} demo={demoMode} players={players} nameOf={nameOf} color={color} style={widgetStyleOf('topSkin')}/>}
  {!signal&&!demoMode&&layerVisible('signal')&&<div className="signal-lost" style={widgetStyleOf('signal')}>SIGNAL LOST · Waiting for CS2 GSI</div>}
  {view.banner&&layerVisible('phaseBanner')&&<div className={'phase-banner phase-'+view.banner} style={widgetStyleOf('phaseBanner')}>{view.banner==='freezetime'?'FREEZE TIME':view.banner==='round-over'?'ROUND OVER':'TACTICAL PAUSE'}</div>}
  {view.banner==='round-over'&&lastRound&&layerVisible('roundResult')&&<div className="round-result" style={widgetStyleOf('roundResult')}><span>{team(lastRound.winner||'CT').name}</span><b>{lastRound.winnerDetail?(lastRound.winnerDetail==='bomb'?'BOMB':lastRound.winnerDetail==='defuse'?'DEFUSE':(lastRound.winnerDetail as string)):'—'}</b><i>{lastRound.ctScore} : {lastRound.tScore}</i></div>}

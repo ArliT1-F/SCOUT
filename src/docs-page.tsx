@@ -137,6 +137,15 @@ Custom CSS:                        (leave empty)`}</Code>
   </ul>
   <p>All four are off until you switch them on in Quick controls, and each is a layer you can move in Overlay Studio.</p>
  </>},
+ {id:'top-skin',group:'Look and feel',title:'Most valuable skin',body:<>
+  <p>An optional layer that shows the priciest weapon skin anyone in the match has held, who holds it, and an estimated price. It is not in the layer stack until you add it: <b>Overlay Studio → Layers → Add layer → Most valuable skin</b>.</p>
+  <ul className="docs-list">
+   <li><b>Where the skins come from</b> — CS2 reports the skin on every weapon a player carries, so SCOUT sees knives and guns as players buy and pick them up, warmup included.</li>
+   <li><b>Where the prices come from</b> — the Steam Community Market, looked up only twice per map: when the match goes live and when the second half starts. Each lookup asks for the skins seen since the last one, knives first. Prices are kept for 12 hours, so the same knife next match costs no lookup.</li>
+   <li><b>How exact it is</b> — CS2 does not report wear, float, StatTrak, stickers or gloves, so the price is the skin's typical market value across its wears, not that exact item's. The layer says “Est.” for that reason.</li>
+  </ul>
+  <p>The layer stays empty until the first skin is priced. The host needs to reach <code>steamcommunity.com</code>; if Steam rate-limits or cannot be reached, SCOUT keeps the prices it already has and tries again at the next lookup.</p>
+ </>},
  {id:'desktop-app',group:'Tools',title:'The desktop app',body:<>
   <p>The SCOUT app can also draw the overlay <b>over CS2 on the observer's own screen</b> — handy without OBS, or for the observer to see what viewers see. Everything about it is in <b>Desktop app</b>:</p>
   <Shot src="desktop-app.jpg" alt="The Desktop app section" caption="The overlay switch, keyboard shortcuts, the radar window, updates and error reports." wide/>

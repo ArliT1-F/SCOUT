@@ -42,6 +42,7 @@ import {supabaseConfiguration} from './supabase-store.js';
 import {forwardAsyncErrors} from './async-routes.js';
 import {Logbook,mask} from './logbook.js';
 import {HighlightTracker} from './insights.js';
+import {SkinTracker} from './skins.js';
 import {ErrorReporter,ReportInbox,reportSchema,scrub,type ReportSource} from './reports.js';
 import {writeFileSync} from 'node:fs';
 import {UpdateManager,DEFAULT_UPDATE_URL} from './updates.js';
@@ -104,6 +105,8 @@ if(surface==='site'){
 const server=createServer(app), store=new MatchStore(), events=new EventTracker(), sides=new SideTracker();
 // Multi-kills and clutches (server/insights.ts), tracked here so every output shows the same callout.
 const highlights=new HighlightTracker();
+// The opt-in “most valuable skin” layer: Steam Market prices, looked up twice per map (server/skins.ts).
+const skins=new SkinTracker({cacheFile:'config/skin-prices.json',mr:()=>Number((config as any)?.mr)||12,onChange:()=>broadcast(),log:message=>console.log(message)});
 const port=Number(process.env.PORT)||8080;
 // ---- Operator access from another machine (server/auth.ts). Reads stay open on purpose: the OBS
 // browser source of a second machine has to load /obs and its WebSocket feed with no credentials, and
@@ -121,6 +124,7 @@ const panel=new PanelAuth({
 });
 const lease=new ControlLease();
 const audit=new AuditTrail('recordings');await audit.load();
+if(surface==='host')await skins.load();
 // The desktop shell's switches (server/shell.ts): the overlay on/off, its hotkeys, and the shell's own report.
 const shell=await new ShellControl().load();
 const recorder=new GsiRecorder('recordings');await recorder.initialize(process.env.LOG_GSI==='1');
@@ -557,7 +561,7 @@ server.on('upgrade',(req,socket,head)=>{
 // Parts of the snapshot that are created further down this file. The broadcast timer can tick while
 // startup is still awaiting, before they exist; that tick sends them as absent instead of throwing.
 function lateView<T>(read:()=>T):T|undefined {try{return read()}catch{return undefined}}
-function snapshot(session?:PanelSessionView){const active=archives.active;return {state:store.state,lastSeen:store.lastSeen,revision:store.revision,serverTime:Date.now(),config,controls,layout,overlay,lease:lease.view(session?.principalId||undefined),recording:recorder.status,archive:active?{id:active.id,name:active.name,startedAt:active.startedAt,eventCount:active.events.length}:null,gsi:feed.snapshot(),events:events.snapshot(),highlights:highlights.recent(),sides:store.revision?sides.resolve(store.state,config):configSides(config),series:seriesState(store.state,config),radars,obs:{config:obsConfig,status:obs.status()},vmix:lateView(()=>({config:vmixConfig,status:vmix.status()})),updates:lateView(()=>updates.view()),...(session?{session}:{}),platform:{settings:platform.settings,activeTournamentId:platform.data.activeTournamentId},shell:shell.view()}}
+function snapshot(session?:PanelSessionView){const active=archives.active;return {state:store.state,lastSeen:store.lastSeen,revision:store.revision,serverTime:Date.now(),config,controls,layout,overlay,lease:lease.view(session?.principalId||undefined),recording:recorder.status,archive:active?{id:active.id,name:active.name,startedAt:active.startedAt,eventCount:active.events.length}:null,gsi:feed.snapshot(),events:events.snapshot(),highlights:highlights.recent(),skins:skins.view(),sides:store.revision?sides.resolve(store.state,config):configSides(config),series:seriesState(store.state,config),radars,obs:{config:obsConfig,status:obs.status()},vmix:lateView(()=>({config:vmixConfig,status:vmix.status()})),updates:lateView(()=>updates.view()),...(session?{session}:{}),platform:{settings:platform.settings,activeTournamentId:platform.data.activeTournamentId},shell:shell.view()}}
 function broadcast(){const data=JSON.stringify(snapshot()); for(const client of wss.clients) if(client.readyState===WebSocket.OPEN){if(client.bufferedAmount>1e6) client.terminate(); else client.send(data)}}
 // The first snapshot of a connection carries *that* connection's session view, so the panel knows
 // whether it is local, remote, authenticated and when its session expires without a second request.
@@ -1127,7 +1131,7 @@ app.post('/gsi',(req,res)=>{
  const ingested=store.ingest(payload);
  // Recovered subtrees are normal (CS2 empties fields between rounds), so they are counted and logged
  // at most once per 10 s instead of once per packet.
- if(ingested){if(ingested.reset) highlights.reset();highlights.observe(store.state,Date.now());const derived=events.observe(store.state,Date.now(),ingested.reset);
+ if(ingested){if(ingested.reset) highlights.reset();highlights.observe(store.state,Date.now());skins.observe(store.state);const derived=events.observe(store.state,Date.now(),ingested.reset);
   const activeTournament=platform.active();
   const metrics:MetricEvent[]=[...derived.kills.flatMap(kill=>kill.headshot?[{kind:'kill' as const,map:kill.map,detail:`${kill.killerName||'unknown'} > ${kill.victimName}`},{kind:'headshot' as const,map:kill.map}]:[{kind:'kill' as const,map:kill.map,detail:`${kill.killerName||'unknown'} > ${kill.victimName}`}]),...(derived.ended?[{kind:'round' as const,map:derived.ended.map,detail:`${derived.ended.winner||'—'} ${derived.ended.ctScore}:${derived.ended.tScore}`}]:[])];
   const grenadeIds=new Set(Object.keys(store.state.grenades||{}));
