@@ -1,62 +1,80 @@
 [
  {
-  "file": "rifle-neon-rider.webp",
-  "weapon": "rifle",
+  "file": "m4a4-howl.webp",
+  "weapon": "M4A4",
+  "finish": "Howl",
+  "rarity": "contraband"
+ },
+ {
+  "file": "awp-dragon-lore.webp",
+  "weapon": "AWP",
+  "finish": "Dragon Lore",
+  "rarity": "covert"
+ },
+ {
+  "file": "ak-47-fire-serpent.webp",
+  "weapon": "AK-47",
+  "finish": "Fire Serpent",
+  "rarity": "covert"
+ },
+ {
+  "file": "karambit-fade.webp",
+  "weapon": "★ Karambit",
+  "finish": "Fade",
+  "rarity": "covert"
+ },
+ {
+  "file": "m4a1-s-printstream.webp",
+  "weapon": "M4A1-S",
+  "finish": "Printstream",
+  "rarity": "covert"
+ },
+ {
+  "file": "usp-s-kill-confirmed.webp",
+  "weapon": "USP-S",
+  "finish": "Kill Confirmed",
+  "rarity": "covert"
+ },
+ {
+  "file": "mac-10-neon-rider.webp",
+  "weapon": "MAC-10",
   "finish": "Neon Rider",
   "rarity": "covert"
  },
  {
-  "file": "sniper-holo-prism.webp",
-  "weapon": "sniper",
-  "finish": "Holo Prism",
+  "file": "butterfly-knife-doppler.webp",
+  "weapon": "★ Butterfly Knife",
+  "finish": "Doppler",
   "rarity": "covert"
  },
  {
-  "file": "pistol-sunset-fade.webp",
-  "weapon": "pistol",
-  "finish": "Sunset Fade",
+  "file": "ak-47-redline.webp",
+  "weapon": "AK-47",
+  "finish": "Redline",
   "rarity": "classified"
  },
  {
-  "file": "knife-tiger-bloom.webp",
-  "weapon": "knife",
-  "finish": "Tiger Bloom",
+  "file": "five-seven-monkey-business.webp",
+  "weapon": "Five-SeveN",
+  "finish": "Monkey Business",
   "rarity": "classified"
  },
  {
-  "file": "smg-grid-camo.webp",
-  "weapon": "smg",
-  "finish": "Grid Camo",
+  "file": "desert-eagle-blaze.webp",
+  "weapon": "Desert Eagle",
+  "finish": "Blaze",
+  "rarity": "restricted"
+ },
+ {
+  "file": "glock-18-fade.webp",
+  "weapon": "Glock-18",
+  "finish": "Fade",
+  "rarity": "restricted"
+ },
+ {
+  "file": "ak-47-elite-build.webp",
+  "weapon": "AK-47",
+  "finish": "Elite Build",
   "rarity": "milspec"
- },
- {
-  "file": "rifle-ember.webp",
-  "weapon": "rifle",
-  "finish": "Ember",
-  "rarity": "covert"
- },
- {
-  "file": "pistol-gold-leaf.webp",
-  "weapon": "pistol",
-  "finish": "Gold Leaf",
-  "rarity": "restricted"
- },
- {
-  "file": "sniper-carbon-rose.webp",
-  "weapon": "sniper",
-  "finish": "Carbon Rose",
-  "rarity": "restricted"
- },
- {
-  "file": "knife-holo-prism.webp",
-  "weapon": "knife",
-  "finish": "Holo Prism",
-  "rarity": "covert"
- },
- {
-  "file": "smg-sunset-fade.webp",
-  "weapon": "smg",
-  "finish": "Sunset Fade",
-  "rarity": "classified"
  }
 ]
