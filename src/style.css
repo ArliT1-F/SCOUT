@@ -1136,6 +1136,7 @@ input,select{background:var(--bg-soft);border:1px solid var(--line);border-radiu
 .site-footer-cols a:hover{color:var(--accent-bright)}
 .site-footer-legal{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;border-top:1px solid var(--line-soft);padding-top:18px;font-size:10px;color:var(--text-faint)}
 .site-footer-legal>span:last-child{display:inline-flex;align-items:center;gap:10px}
+.site-footer-legal>.site-footer-disclaimer{display:block;max-width:560px;line-height:1.7;text-align:right}
 .site-footer-legal i{width:3px;height:3px;border-radius:50%;background:var(--line)}
 .site-page-head{max-width:640px;padding:64px 0 30px}
 .site-page-head h1{font-family:'Barlow Condensed','DM Sans',sans-serif;font-size:46px;letter-spacing:-1.2px;margin:14px 0 12px;font-weight:700}
@@ -1430,6 +1431,7 @@ input,select{background:var(--bg-soft);border:1px solid var(--line);border-radiu
  .site-footer-cols{grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:16px}
  .site-footer-legal{flex-direction:column;align-items:flex-start;gap:9px}
  .site-footer-legal>span:last-child{flex-wrap:wrap;gap:8px}
+ .site-footer-legal>.site-footer-disclaimer{text-align:left}
  .site-tour-frame,.site-stage{width:100%}
  .site-form-row,.site-apply-grid,.site-login-grid{grid-template-columns:1fr}
  .site-card{padding:16px}
@@ -1547,6 +1549,20 @@ button.workspace:hover{border-color:var(--accent-deep);background:var(--bg-hover
 .callout small{display:block;font-size:12px;letter-spacing:2px;color:var(--text-faint,#8b7a9c);margin-top:4px;text-transform:uppercase}
 .callout-ace b{font-size:56px;letter-spacing:8px}
 .hud[data-motion=off] .callout{animation:none}
+/* Most valuable skin (src/top-skin.tsx): an opt-in layer, priced from the Steam Market by server/skins.ts. */
+.top-skin{position:absolute;right:28px;top:396px;width:360px;display:grid;grid-template-columns:78px minmax(0,1fr) auto;align-items:center;gap:12px;padding:9px 14px 9px 9px;background:var(--theme-panel,rgba(18,14,24,.91));border:var(--theme-border-width,2px) solid var(--theme-border,var(--accent-deep));border-left:4px solid var(--rarity,#eb4b4b);color:var(--text,#f2eef5)}
+.top-skin-art{height:58px;display:grid;place-items:center;background:radial-gradient(circle at 50% 60%,color-mix(in srgb,var(--rarity,#eb4b4b) 30%,transparent),transparent 70%)}
+.top-skin-art img{max-width:100%;max-height:100%;object-fit:contain;filter:drop-shadow(0 4px 8px rgba(0,0,0,.5))}
+.top-skin-copy{min-width:0;display:flex;flex-direction:column;gap:3px}
+.top-skin-copy small{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--text-faint,#8b7a9c)}
+.top-skin-copy b{font:700 17px/1.15 var(--display-font,inherit);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.top-skin-copy b em{font-style:normal;color:var(--rarity,#eb4b4b)}
+.top-skin-copy span{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-skin-copy span i{flex:none;width:8px;height:8px;background:var(--team,var(--accent))}
+.top-skin strong{display:flex;flex-direction:column;align-items:flex-end;font:800 24px/1 var(--display-font,inherit);color:var(--gold,var(--accent));white-space:nowrap}
+.top-skin strong small{font-size:9px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:var(--text-faint,#8b7a9c);margin-bottom:4px}
+.hud[data-layout=arena] .top-skin{top:300px}
+.hud[data-layout=compact] .top-skin{top:300px;right:20px;transform:scale(.88);transform-origin:top right}
 @keyframes callout-in{from{opacity:0;transform:translate(-50%,-14px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
 .hud-banner.eco-banner{bottom:150px;flex-direction:column;gap:6px;padding:12px 20px;letter-spacing:1px}
 .eco-forecast{display:flex;align-items:stretch;gap:18px}

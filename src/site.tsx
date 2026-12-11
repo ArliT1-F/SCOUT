@@ -2,6 +2,7 @@ import {DocsPage} from './docs-page';
 import {LooksSection,ArmorySection} from './site-flare';
 import React,{useEffect,useState} from 'react';
 import {ScoutMark} from './logo';
+import {VALVE_DISCLAIMER} from './legal';
 import {Archive as ArchiveIcon,ArrowRight,ArrowUpRight,Check,ChevronRight,CircleCheck,Copy,Download,Gamepad2,KeyRound,Layers,LayoutDashboard,Link2,Loader2,LogIn,Monitor,Menu,X,Play,ChevronDown,Palette,Radio,RefreshCw,ShieldCheck,SlidersHorizontal,Unplug,Users,Wifi,Zap} from 'lucide-react';
 import {apiFetch,rememberToken} from './session';
 import {DEFAULT_WIDGETS} from '../server/overlay';
@@ -158,7 +159,7 @@ export function SiteFooter(){
    <div><b>Operators</b><a href="/login">Sign in</a><a href="/download">Download</a><a href="/apply">Apply for access</a></div>
    <div><b>Account</b><a href="/profile">Your profile</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
   </div>
-  <div className="site-footer-legal"><span>© {new Date().getFullYear()} SCOUT</span></div>
+  <div className="site-footer-legal"><span>© {new Date().getFullYear()} SCOUT</span><span className="site-footer-disclaimer">{VALVE_DISCLAIMER}</span></div>
  </footer>;
 }
 function OfflineBanner({children}:{children:React.ReactNode}){return <div className="site-offline"><Wifi size={14}/><span>{children}</span></div>}
