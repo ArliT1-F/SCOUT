@@ -13,12 +13,19 @@
 <meta property="og:site_name" content="SCOUT"/>
 <meta property="og:title" content="SCOUT — A better broadcast for every CS2 tournament"/>
 <meta property="og:description" content="Turn one observer PC into a complete CS2 broadcast. Live overlays, nine scenes and one operator panel, built for community tournaments. Apply for the free closed beta."/>
-<meta property="og:image" content="/logo/scout-tile.png"/>
-<meta property="og:image:alt" content="SCOUT"/>
-<meta name="twitter:card" content="summary"/>
+<!-- Link unfurlers (Discord, X, Slack, iMessage) do not resolve relative URLs, so the social image and
+     og:url are absolute. The image is a real HUD frame so a shared link shows the product, not a logo. -->
+<meta property="og:url" content="https://scoutcs2.xyz/"/>
+<meta property="og:image" content="https://scoutcs2.xyz/docs/hud-classic.jpg"/>
+<meta property="og:image:type" content="image/jpeg"/>
+<meta property="og:image:width" content="1600"/>
+<meta property="og:image:height" content="900"/>
+<meta property="og:image:alt" content="SCOUT's live CS2 HUD: scoreboard, radar, player cards, economy and win probability over a match on Nuke"/>
+<meta name="twitter:card" content="summary_large_image"/>
 <meta name="twitter:title" content="SCOUT — A better broadcast for every CS2 tournament"/>
 <meta name="twitter:description" content="Turn one observer PC into a complete CS2 broadcast. Live overlays, nine scenes and one operator panel. Apply for the free closed beta."/>
-<meta name="twitter:image" content="/logo/scout-tile.png"/>
+<meta name="twitter:image" content="https://scoutcs2.xyz/docs/hud-classic.jpg"/>
+<meta name="twitter:image:alt" content="SCOUT's live CS2 HUD: scoreboard, radar, player cards, economy and win probability over a match on Nuke"/>
 <!-- The mark from src/logo.tsx and src-tauri/icons. The SVG is the source; the PNGs are what phones
      and older browsers ask for, and the tile is the same artwork as the desktop shortcut. -->
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"/>

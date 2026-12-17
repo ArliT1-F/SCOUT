@@ -70,8 +70,12 @@ test('index.html ships social metadata and public indexing defaults',async()=>{
  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
  assert.match(html,/property="og:title"/);
  assert.match(html,/property="og:description"/);
- assert.match(html,/property="og:image" content="\/logo\/scout-tile.png"/);
- assert.match(html,/name="twitter:card" content="summary"/);
+ // Unfurlers need absolute URLs; a relative og:image renders no preview in Discord or X.
+ assert.match(html,/property="og:url" content="https:\/\/scoutcs2\.xyz\/"/);
+ assert.match(html,/property="og:image" content="https:\/\/scoutcs2\.xyz\/docs\/hud-classic\.jpg"/);
+ assert.match(html,/name="twitter:image" content="https:\/\/scoutcs2\.xyz\/docs\/hud-classic\.jpg"/);
+ assert.match(html,/name="twitter:card" content="summary_large_image"/);
+ assert.doesNotMatch(html,/(property="og:image"|name="twitter:image") content="\//,'no relative social image URLs');
  assert.match(html,/name="robots" content="index, follow"/,'the public shell is indexable by default; private routes flip this client-side');
  assert.match(html,/rel="canonical"/);
  assert.match(html,/rel="icon" href="\/favicon\.svg"/);
