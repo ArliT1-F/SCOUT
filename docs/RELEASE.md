@@ -102,7 +102,7 @@ that builds.
   beta, licensing, operations and the account service), and `cargo test` for
   `src-tauri/core` — the geometry, the plan, the configuration parser and the licence parser.
 - The packaging script's own smoke test: it starts the **staged** host and checks the panel, the OBS
-  page and a synthetic GSI push before it invokes Inno Setup.
+  page, a synthetic GSI push and the version it reports before it invokes Inno Setup.
 - The release workflow runs the shell tests again on Windows, because that is the platform the
   installer actually lands on.
 

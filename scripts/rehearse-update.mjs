@@ -37,6 +37,7 @@ async function until(what,seconds,probe){
   const deadline=Date.now()+seconds*1000;
   let last='';
   while(Date.now()<deadline){
+    last='';
     try{const result=await probe();if(result) return result}catch(error){last=error.message}
     await sleep(1000);
   }
@@ -61,7 +62,11 @@ const post=async route=>{
   if(!response.ok) throw new Error(`${route} answered ${response.status}: ${body.error||''}`);
   return body;
 };
-const running=async version=>(await (await fetch(base+'/healthz')).json()).version===version;
+const running=async version=>{
+  const answer=(await (await fetch(base+'/healthz')).json()).version;
+  if(answer!==version) throw new Error(`the host says it is version ${answer}`);
+  return true;
+};
 
 async function rehearse(){
   await new Promise(resolve=>channel.listen(0,'127.0.0.1',resolve));

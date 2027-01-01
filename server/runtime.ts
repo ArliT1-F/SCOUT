@@ -45,6 +45,16 @@ export function readInstalledEnv(name:string):string|undefined{
     return value||undefined;
   }catch{return undefined}
 }
+// The version of this SCOUT: the manifest next to the program. The installer writes the release's version
+// into {app}/host/package.json while the shell sets SCOUT_APP_ROOT to {app}; a checkout has the repository's
+// own at the root. Updates compare against it, so an install that cannot name its version would be offered
+// the version it already runs, again and again.
+export function readHostVersion(root=APP_ROOT):string{
+  for(const file of [path.join(root,'package.json'),path.join(root,'host','package.json')]){
+    try{const {version}=JSON.parse(readFileSync(file,'utf8'));if(version) return String(version)}catch{/* not here */}
+  }
+  return 'unknown';
+}
 // Resolve the built panel directory. In a checkout `dist/` is at the repo root
 // (APP_ROOT === cwd). In a packaged install the installer puts the panel at
 // `{app}/host/dist` while SCOUT_APP_ROOT is `{app}` (the program-files root
