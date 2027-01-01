@@ -1,19 +1,16 @@
-import {DocsPage} from './docs-page';
 import {LooksSection,ArmorySection} from './site-flare';
 import React,{useEffect,useState} from 'react';
 import {ScoutMark} from './logo';
 import {VALVE_DISCLAIMER} from './legal';
-import {Archive as ArchiveIcon,ArrowRight,ArrowUpRight,Check,ChevronRight,CircleCheck,Copy,Download,Gamepad2,KeyRound,Layers,LayoutDashboard,Link2,Loader2,LogIn,Monitor,Menu,X,Play,ChevronDown,Palette,Radio,RefreshCw,ShieldCheck,SlidersHorizontal,Unplug,Users,Wifi,Zap} from 'lucide-react';
-import {apiFetch,rememberToken} from './session';
+import {Archive as ArchiveIcon,ArrowRight,ArrowUpRight,Check,ChevronRight,CircleCheck,Download,Gamepad2,KeyRound,Layers,LayoutDashboard,Link2,Loader2,LogIn,Monitor,Menu,X,Play,ChevronDown,Palette,Radio,RefreshCw,SlidersHorizontal,Unplug,Users,Wifi,Zap} from 'lucide-react';
+import {apiFetch,platformApi,rememberToken} from './api';
+import {DownloadCard,Notice,statusLabel,statusTone} from './account-ui';
+import type {SiteRoute} from './routes';
 import {DEFAULT_WIDGETS} from '../server/overlay';
 import type {SceneId} from '../server/controls';
 import {PANEL_SECTIONS,SCENE_LIST} from './panel-catalog';
 import {HudStage} from './showcase';
 import type {AccountView,BetaStatusView,InstallationView} from '../server/beta';
-import {TournamentsCard,PublicStats} from './platform-admin';
-import type {LicenceView} from '../server/licensing';
-import type {PlatformSyncView} from '../server/platform-sync';
-import {LauncherSyncStatus} from './operator-tools';
 import type {PanelSessionView} from '../server/auth';
 // The public half of SCOUT — the only pages the website serves: the landing page a tournament
 // organiser finds, the application form for the closed beta, sign-in, and the download page that
@@ -32,9 +29,6 @@ import type {PanelSessionView} from '../server/auth';
 //      shown with a banner that says what it is.
 //   3. The launcher download is behind the account: a pending applicant sees what they are waiting
 //      for, an approved one sees the button.
-export const SITE_ROUTES=['/welcome','/login','/apply','/download','/profile','/privacy','/terms','/docs'] as const;
-export type SiteRoute=typeof SITE_ROUTES[number];
-export const isSiteRoute=(path:string):path is SiteRoute=>(SITE_ROUTES as readonly string[]).includes(path);
 // Per-page document metadata (title, description, canonical, robots). The website is an SPA, so the
 // shell in index.html carries public defaults and this map updates the head per route. Private pages
 // (sign-in, download, profile) are noindex: they hold account state and have nothing for a crawler.
@@ -113,8 +107,6 @@ function usePanelSession(){
  useEffect(()=>{void (async()=>{try{const surface=await fetch('/api/surface').then(r=>r.json());if(surface.surface!=='host')return;const res=await apiFetch('/api/session');if(res.ok)setSession(await res.json())}catch{}})()},[]);
  return session;
 }
-const statusLabel=(status:string)=>status==='approved'?'APPROVED':status==='rejected'?'NOT APPROVED':status==='revoked'?'REVOKED':'IN REVIEW';
-const statusTone=(status:string)=>status==='approved'?'ok':status==='rejected'||status==='revoked'?'bad':'warn';
 // ------------------------------------------------------------------ shared chrome
 function SiteBrand(){return <a className="site-brand" href="/welcome"><ScoutMark className="brand-symbol" size={26}/> scout<span className="brand-dot">™</span></a>}
 export function SiteNav({account,link,onHost=false,section=''}:{account:AccountView|null;link?:InstallationView|null;onHost?:boolean;section?:string}){
@@ -175,7 +167,7 @@ export function accountOfflineText(failure:AccountFailure|null,what:AccountNeed)
   : 'The SCOUT host is not reachable on this address, so signing in is not possible. Start the launcher (or open the host address) and try again.';
 }
 type AccountNeed='apply'|'signin';
-function Notice({tone='bad',children}:{tone?:'bad'|'ok'|'warn';children:React.ReactNode}){return <p className={`site-notice ${tone}`} role="alert">{children}</p>}
+
 // ------------------------------------------------------------------ landing page
 // The product page's rules, in one place:
 //   - it shows the product, not a drawing of it: every frame below is rendered by src/showcase,
@@ -231,6 +223,17 @@ const UNDER_THE_HOOD=[
  {icon:Users,title:'Several people at once',body:'Everyone on the crew signs in separately. Only one person can switch scenes at a time, and you can always see who changed what.'},
  {icon:ArchiveIcon,title:'Recording and replays',body:'Record the game feed, keep round-by-round archives and preview replays. All of it is saved on the observer PC.'},
 ];
+// Totals the owner can choose to publish; nothing is shown until they do.
+function PublicStats(){
+ const [stats,setStats]=useState<any>(null);
+ useEffect(()=>{
+  let mounted=true;
+  const load=async()=>{try{const {res,body}=await platformApi('/api/platform/stats');if(mounted&&res.ok)setStats(body.enabled?body:null)}catch{}};
+  void load();const timer=setInterval(()=>void load(),15000);return()=>{mounted=false;clearInterval(timer)};
+ },[]);
+ if(!stats) return null;
+ return <section className="site-card"><h3>Live on SCOUT so far</h3><div className="feed-counters">{[['Kills',stats.totals.kills],['Headshots',stats.totals.headshots],['Grenades exploded',stats.totals.grenades],['Rounds',stats.totals.rounds],['Matches',stats.totals.matches]].map(([l,v]:any)=><div className="feed-counter" key={l}><b>{v}</b><small>{String(l).toUpperCase()}</small></div>)}</div></section>;
+}
 export function LandingPage(){
  const {status,offline,failure}=useBetaStatus();
  const surface=useSurface();
@@ -696,160 +699,6 @@ export function MovedDashboardPage(){
   <SiteFooter/>
  </div>;
 }
-// The download gate is the one thing the closed beta actually enforces, so it is its own component:
-// what the download page shows depends only on the account's status, and a test can render both states.
-export function DownloadCard({account,download}:{account:AccountView;download:BetaStatusView['download']}){
- return <section className={`site-card site-download ${account.status==='approved'?'':'locked'}`}>
-  <span className="site-card-icon"><Download size={17}/></span>
-  <h3>Download the launcher</h3>
-  {account.status==='approved'?<>
-   <p className="site-card-lead">The panel, the overlays and the CS2 setup in a single Windows installer. Nothing else to install.</p>
-   <div className="site-download-meta">
-    <span>WINDOWS 10/11 · x64</span><span>{download?.version||'SCOUT-Setup.exe'}</span><span>INSTALLS PER USER</span>
-   </div>
-   <a className="button primary wide" href={download?.url||'#'} target="_blank" rel="noreferrer"><Download size={15}/>Download for Windows</a>
-   {download?.notes&&<p className="site-fineprint">{download.notes}</p>}
-   {download?.releaseNotes&&<p className="site-fineprint"><a href={download.releaseNotes}>What’s new in this version</a> · <a href="/changelogs">Changelog</a></p>}
-   <p className="site-fineprint">The installer finds your CS2 folder and sets it up for you. Your teams, uploads and recordings are kept separately, so updates never touch them.</p>
-  </>:<>
-   <p className="site-card-lead">{account.status==='rejected'?'The download opens for approved organisers. This application was not approved for the closed beta.':'The download unlocks as soon as your application is approved.'}</p>
-   <div className="site-download-meta locked"><span>STATUS: {statusLabel(account.status)}</span></div>
-   <button className="button wide" disabled><Download size={15}/>Available after approval</button>
-  </>}
- </section>;
-}
-
-// ------------------------------------------------------------------ the panel's own card
-// The launcher side of the link, where the operator actually sees the code: a small card in the
-// panel sidebar. It polls, so the moment the code is approved in the app (or on /login) the card
-// turns into the linked account without anyone refreshing anything.
-export function LauncherLinkCard(){
- const [state,setState]=useState<{mode:string;link:InstallationView;sync?:PlatformSyncView}|null>(null);
- const [licence,setLicence]=useState<LicenceView|null>(null);
- const [busy,setBusy]=useState(false);const [error,setError]=useState('');
- const load=React.useCallback(async()=>{
-  try{
-   const res=await apiFetch('/api/beta/link');if(res.ok)setState(await res.json());
-   // The licence answer rides along: this card is where an operator looks when a launcher will not
-   // start, so "not entitled" has to be visible here and not only in the Operations tab.
-   const licenceRes=await apiFetch('/api/beta/license');if(licenceRes.ok)setLicence(await licenceRes.json());
-  }catch{}
- },[]);
- useEffect(()=>{void load();const timer=setInterval(()=>void load(),8000);return()=>clearInterval(timer)},[load]);
- async function start(){
-  setBusy(true);setError('');
-  const res=await apiFetch('/api/beta/link/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});
-  const body=await res.json().catch(()=>({}) as any);
-  setBusy(false);
-  if(!res.ok){setError(body?.error||'Could not start a link.');return}
-  void load();
- }
- async function unlink(){
-  setBusy(true);setError('');
-  const res=await apiFetch('/api/beta/link/unlink',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});
-  setBusy(false);
-  if(!res.ok){setError('Could not unlink this installation.');return}
-  void load();
- }
- async function applyPlatformConfig(){
-  if(!window.confirm('Replace the live match config with the latest platform version? Local roster/map/bracket edits will be replaced. Radar, layout and overlay are unchanged.'))return;
-  setBusy(true);setError('');
-  try{
-   const res=await apiFetch('/api/beta/link/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-   const body=await res.json().catch(()=>({}));
-   if(!res.ok)setError(body.error||'Could not apply the platform config.');
-   await load();
-  }catch{setError('The host could not be reached. Your local config is unchanged.')}
-  finally{setBusy(false)}
- }
- const link=state?.link;
- if(!link) return null;
- if(link.linked) return <div className="launcher-link linked">
-  <span className="launcher-link-head"><Link2 size={13}/>LAUNCHER LINKED</span>
-  <b>{link.email}</b>
-  <small>{link.displayName||'SCOUT account'} · {"device "}{link.deviceId?.slice(0,6)||'—'}</small>
-  <button className="mini-button" onClick={()=>void unlink()} disabled={busy}>Unlink</button>
-  <LicenceLine licence={licence}/>
-  <LauncherSyncStatus sync={state?.sync} busy={busy} onApply={()=>void applyPlatformConfig()}/>
-  {error&&<span className="launcher-link-error">{error}</span>}
- </div>;
- if(link.pending) return <div className="launcher-link pending">
-  <span className="launcher-link-head"><Loader2 className="spin" size={13}/>WAITING FOR APPROVAL</span>
-  <b className="launcher-code">{link.pending.userCode}</b>
-  <small>Sign in to the SCOUT app (or at <b>/login</b>) and approve this code. It expires {new Date(link.pending.expiresAt).toLocaleTimeString()}.</small>
-  <button className="mini-button" onClick={()=>navigator.clipboard?.writeText(link.pending!.userCode).catch(()=>{})}><Copy size={11}/>Copy code</button>
-  <LicenceLine licence={licence}/>
-  {error&&<span className="launcher-link-error">{error}</span>}
- </div>;
- return <div className="launcher-link">
-  <span className="launcher-link-head"><Link2 size={13}/>LAUNCHER NOT LINKED</span>
-  <small>Link this installation to your SCOUT account so the platform knows which launcher is yours.</small>
-  <button className="mini-button" onClick={()=>void start()} disabled={busy}>{busy?<Loader2 className="spin" size={11}/>:<Link2 size={11}/>}Link this installation</button>
-  <LicenceLine licence={licence}/>
-  {error&&<span className="launcher-link-error">{error}</span>}
- </div>;
-}
-// One line about entitlement, in the card an operator already looks at. `active`/`unknown`/`offline`
-// may run, so they are stated quietly; anything else is a refusal to start the launcher and is
-// coloured like one.
-function LicenceLine({licence}:{licence:LicenceView|null}){
- if(!licence) return null;
- const runnable=['active','unknown','offline'].includes(licence.state);
- return <span className={'launcher-licence '+(runnable?'ok':'bad')} title={licence.message}>
-  {runnable?<Check size={11}/>:<ShieldCheck size={11}/>}LICENCE {licence.state.toUpperCase()}{licence.enforced?' · ENFORCED':' · REPORTED'}
- </span>;
-}
-// ------------------------------------------------------------------ the review desk
-// Authorized beta reviewers decide applications; invitation links are delivered to applicants by
-// email and are never displayed or copied into the reviewer browser.
-export function BetaApplicationsPanel(){
- const [state,setState]=useState<{mode:string;applications:AccountView[];invitations:Record<string,any>;link:InstallationView}|null>(null);
- const [busy,setBusy]=useState('');const [error,setError]=useState('');const [notice,setNotice]=useState('');
- const load=React.useCallback(async()=>{
-  const res=await apiFetch('/api/beta/applications');
-  if(!res.ok){setError('Sign in with an authorized SCOUT beta reviewer account to review applications.');return}
-  setState(await res.json());setError('');
- },[]);
- useEffect(()=>{void load()},[load]);
- async function action(id:string,path:string,body:unknown){
-  setBusy(id);setError('');setNotice('');
-  const res=await apiFetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  const response=await res.json().catch(()=>({}) as any);setBusy('');
-  if(!res.ok){setError(response?.error||'That action could not be saved.');return}
-  if(path.endsWith('/resend-invitation'))setNotice(response.invitationDelivery?.status==='pending'?'Invitation is queued for delivery; the service will retry automatically.':'A replacement invitation was sent by email.');
-  else if(body&&typeof body==='object'&&(body as any).decision==='approve')setNotice(response.invitationDelivery?.status==='pending'?'Application approved. Invitation queued; delivery will retry automatically.':'Application approved. A single-use invitation was emailed to the applicant.');
-  else if(body&&typeof body==='object'&&(body as any).decision==='revoke')setNotice(`Access revoked for ${response.application?.email||'the account'}.`);
-  else setNotice(`${response.application?.email||'Application'} was rejected.`);
-  await load();
- }
- const applications=state?.applications??[],invitations=state?.invitations??{};
- const pending=applications.filter(entry=>entry.status==='pending').length;
- return <section className="panel detail-panel beta-applications">
-  <div className="panel-heading"><h2>Beta applications <span className="subtle-pill">{pending} WAITING</span></h2><button className="text-button" onClick={()=>void load()}>Refresh<RefreshCw size={13}/></button></div>
-  <p className="info-note">Approving an application sends a single-use invitation to its email address. If delivery is temporarily unavailable, the encrypted outbox retries automatically. Never ask applicants to send you their password.</p>
-  {error&&<Notice>{error}</Notice>}{notice&&<Notice tone="ok">{notice}</Notice>}
-  {applications.length?<div className="beta-list">{applications.map(entry=>{
-   const invitation=invitations[entry.id];
-   const delivery=entry.status==='revoked'?'Access revoked':invitation?.activated?'Account activated':invitation?.status==='sent'?'Invitation emailed':invitation?.status==='pending'?'Email queued for retry':null;
-   const revoke=()=>{
-    if(!window.confirm(`Revoke access for ${entry.displayName} (${entry.email})? They will be signed out everywhere, their launchers will lose entitlement, and they will not be able to sign in again.`))return;
-    const answer=window.prompt('Why is this account being revoked? (optional — recorded with the decision)','');
-    if(answer===null)return;
-    void action(entry.id,`/api/beta/applications/${entry.id}`,{decision:'revoke',...(answer.trim()?{reason:answer.trim()}:{})});
-   };
-   return <article key={entry.id} className={'beta-row '+entry.status}>
-    <div className="beta-who"><b>{entry.displayName}</b><small>{entry.email}{entry.organisation?` · ${entry.organisation}`:''}{entry.country?` · ${entry.country}`:''}</small></div>
-    <p className="beta-use">{entry.useCase||'No note supplied.'}{delivery&&<small className="beta-delivery">{delivery}{invitation?.expiresAt&&!invitation.activated?` · expires ${new Date(invitation.expiresAt).toLocaleString()}`:''}</small>}{entry.status==='revoked'&&entry.revokedReason&&<small className="beta-delivery">Reason: {entry.revokedReason}</small>}{invitation?.guidance&&<small className="beta-delivery">{invitation.guidance}</small>}</p>
-    <span className={`site-status ${statusTone(entry.status)}`}><span className="status-dot"/>{statusLabel(entry.status)}</span>
-    <div className="beta-actions">
-     {entry.status==='pending'&&<><button className="button primary" disabled={busy===entry.id} onClick={()=>void action(entry.id,`/api/beta/applications/${entry.id}`,{decision:'approve'})}>{busy===entry.id?<Loader2 className="spin" size={13}/>:<Check size={13}/>}Approve</button><button className="button danger-button" disabled={busy===entry.id} onClick={()=>void action(entry.id,`/api/beta/applications/${entry.id}`,{decision:'reject'})}>Reject</button></>}
-     {entry.status==='approved'&&!invitation?.activated&&<button className="button" disabled={busy===entry.id} onClick={()=>void action(entry.id,`/api/beta/applications/${entry.id}/resend-invitation`,{})}>{busy===entry.id?<Loader2 className="spin" size={13}/>:<RefreshCw size={13}/>}Resend invitation</button>}
-     {entry.status==='approved'&&<button className="button danger-button" disabled={busy===entry.id} onClick={revoke}>Revoke access</button>}
-    </div>
-   </article>;
-  })}</div>:<p className="beta-empty">No applications yet. They appear here the moment somebody applies at <code>/apply</code>.</p>}
- </section>;
-}
 // The website owns identity and launcher approvals, not any live broadcast controls.
 export function ProfilePage(){
  const {status,offline,loading,failure,reload}=useBetaStatus();
@@ -1065,7 +914,9 @@ export function TermsPage(){
  </div>;
 }
 // ------------------------------------------------------------------ router
-export function SiteRouter({route}:{route:SiteRoute}){
+// /docs is not here: it is a page of its own (src/main.tsx loads src/docs-page.tsx), so no other page
+// downloads the documentation.
+export function SiteRouter({route}:{route:Exclude<SiteRoute,'/docs'>}){
  useDocumentMeta(PAGE_META[route]);
  const params=new URLSearchParams(location.search);
  const linkCode=params.get('link')||params.get('device')||undefined;
@@ -1079,6 +930,5 @@ export function SiteRouter({route}:{route:SiteRoute}){
  if(route==='/profile') return <ProfilePage/>;
  if(route==='/privacy') return <PrivacyPage/>;
  if(route==='/terms') return <TermsPage/>;
- if(route==='/docs') return <DocsPage/>;
  return <LoginPage linkCode={linkCode} invite={invite} reset={reset} next={next}/>;
 }

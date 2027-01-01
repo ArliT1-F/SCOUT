@@ -1,17 +1,14 @@
 import {NumberInput} from './number-input';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {DEFAULT_MAP_ROTATION} from './map-rotation';
-import {Activity,ArrowDownToLine,ArrowRight,ArrowUpRight,Check,ChevronLeft,ChevronRight,Clock3,LayoutDashboard,Loader2,Mail,Pause,Play,Plus,RefreshCw,Search,Settings2,Shield,Trash2,Trophy,Users,X,Bug} from 'lucide-react';
+import {Activity,ArrowDownToLine,ArrowRight,ArrowUpRight,Check,ChevronLeft,ChevronRight,Clock3,LayoutDashboard,Loader2,Mail,Pause,Play,RefreshCw,Search,Settings2,Shield,Trophy,Users,X,Bug} from 'lucide-react';
 import {ScoutBrand} from './logo';
 import {VALVE_DISCLAIMER} from './legal';
 import type {ApplicationReviewView} from '../server/beta';
 import type {PlatformSettings,PlatformStore} from '../server/platform';
+import {platformApi as api} from './api';
 import {downloadCsv,invitationState,matchesSearch} from './admin-model';
 // The server authorizes every owner endpoint. No private data or sample accounts are embedded here.
-async function api(path:string,init:RequestInit={}){
- const res=await fetch(path,{...init,signal:init.signal??AbortSignal.timeout(12000),headers:{'Content-Type':'application/json',...(init.headers||{})}});
- return {res,body:await res.json().catch(()=>({}) as any)};
-}
 type Summary=ReturnType<PlatformStore['adminSummary']>;
 type DeskTab='overview'|'applications'|'users'|'activity'|'reports'|'settings';
 const tabs=[{id:'overview',label:'Overview',icon:LayoutDashboard},{id:'applications',label:'Applications',icon:Mail},{id:'users',label:'Users & tournaments',icon:Users},{id:'activity',label:'Match activity',icon:Activity},{id:'reports',label:'Error reports',icon:Bug},{id:'settings',label:'Platform settings',icon:Settings2}] as const;
@@ -143,35 +140,6 @@ function ActivityLog({logs}:{logs:Summary['recentLogs']}){
  return <section className="desk-panel"><PanelHead title="Match event feed" subtitle="Latest 100 platform events · Newest first · Not a complete archive" icon={Activity} action={<button className="desk-button" disabled={!rows.length} onClick={()=>downloadCsv('activity',['Time','Event','Count','Map','Detail'],rows.map(l=>[new Date(l.at).toISOString(),l.kind,l.count,l.map,l.detail]))}><ArrowDownToLine size={14}/>Export CSV</button>}/><div className="desk-toolbar"><SearchBox value={query} onChange={v=>{setQuery(v);setPage(0)}} placeholder="Search map or event details…"/><select aria-label="Event type" value={kind} onChange={e=>{setKind(e.target.value);setPage(0)}}>{['all','kill','headshot','grenade','round','map','match'].map(k=><option key={k} value={k}>{k==='all'?'All event types':k}</option>)}</select></div>{rows.length?<LogRows logs={rows.slice(safePage*10,safePage*10+10)}/>:<Empty title="No events to show" detail="Try another filter, or wait for a linked host to report match activity."/>}<Pager page={safePage} total={rows.length} onChange={setPage}/></section>;
 }
 function SettingToggle({label,description,value,onChange}:{label:string;description:string;value:boolean;onChange:(value:boolean)=>void}){return <div className="desk-setting-toggle"><div><b>{label}</b><p>{description}</p></div><button type="button" role="switch" aria-label={label} aria-checked={value} className={'desk-switch '+(value?'on':'')} onClick={()=>onChange(!value)}><i/></button></div>}
-// The whitelisted user's own desk, shown in the app dashboard (/app). The website does not
-// render it any more; the panel and the download page are the only other places it is reachable.
-export function TournamentsCard(){
- const [list,setList]=useState<any[]>([]);const [limit,setLimit]=useState(3);const [active,setActive]=useState<string|null>(null);const [name,setName]=useState('');const [error,setError]=useState('');const [notice,setNotice]=useState('');const [visible,setVisible]=useState(true);
- const load=useCallback(async()=>{const {res,body}=await api('/api/platform/tournaments');if(!res.ok){setVisible(false);return}setList(body.tournaments||[]);setLimit(body.limit||3);setActive(body.activeTournamentId||null)},[]);
- useEffect(()=>{void load();const t=setInterval(()=>void load(),15000);return()=>clearInterval(t)},[load]);
- async function create(){setError('');const {res,body}=await api('/api/platform/tournaments',{method:'POST',body:JSON.stringify({name:name||'My tournament'})});if(!res.ok){setError(body?.error||'Could not create it.');return}setName('');setNotice('Tournament created — it is yours alone; no other user can see or edit it.');void load()}
- async function act(id:string,action:'activate'|'delete'){setError('');const {res,body}=await api(`/api/platform/tournaments/${id}${action==='activate'?'/activate':''}`,{method:action==='activate'?'POST':'DELETE'});if(!res.ok){setError(body?.error||'That did not work.');return}setNotice(action==='activate'?'Tournament is live: its teams, bracket and scenes now drive your overlay.':'Tournament deleted.');void load()}
- if(!visible) return null;
- return <section className="site-card site-devices"><span className="site-card-icon"><Trophy size={17}/></span>
-  <h3>My tournaments <span className="site-count">{list.length}/{limit}</span></h3>
-  <p className="site-card-lead">Host your own tournament independently: your teams, bracket, scenes and match stats are separate from every other whitelisted user. Activating one loads it into the live overlay.</p>
-  {error&&<p className="unlock-error">{error}</p>}{notice&&<p className="site-fineprint">{notice}</p>}
-  {list.length?<ul className="site-device-list">{list.map(t=><li key={t.id}><div><b>{t.name}{active===t.id?' · LIVE':''}</b><small>{t.hasConfig?'configured':'no config yet'} · {t.totals?.kills||0} kills · {t.totals?.headshots||0} HS · {t.totals?.grenades||0} grenades · updated {new Date(t.updatedAt).toLocaleString()}</small></div><span><button className="mini-button" disabled={active===t.id} onClick={()=>void act(t.id,'activate')}>Activate</button>{' '}<button className="mini-button danger" onClick={()=>void act(t.id,'delete')}><Trash2 size={11}/>Delete</button></span></li>)}</ul>:<p className="site-card-lead">None yet — create your first below.</p>}
-  <label className="field"><span>NEW TOURNAMENT NAME</span><input value={name} onChange={e=>setName(e.target.value)} placeholder="Spring Cup"/></label>
-  <button className="button primary" disabled={list.length>=limit} onClick={()=>void create()}><Plus size={13}/>Create tournament{list.length>=limit?` (limit ${limit} reached)`:''}</button>
- </section>;
-}
-export function PublicStats(){
- const [stats,setStats]=useState<any>(null);
- useEffect(()=>{
-  let mounted=true;
-  const load=async()=>{try{const {res,body}=await api('/api/platform/stats');if(mounted&&res.ok)setStats(body.enabled?body:null)}catch{}};
-  void load();const timer=setInterval(()=>void load(),15000);return()=>{mounted=false;clearInterval(timer)};
- },[]);
- if(!stats) return null;
- return <section className="site-card"><h3>Live on SCOUT so far</h3><div className="feed-counters">{[['Kills',stats.totals.kills],['Headshots',stats.totals.headshots],['Grenades exploded',stats.totals.grenades],['Rounds',stats.totals.rounds],['Matches',stats.totals.matches]].map(([l,v]:any)=><div className="feed-counter" key={l}><b>{v}</b><small>{String(l).toUpperCase()}</small></div>)}</div></section>;
-}
-
 // Opt-in error reports from venue hosts (server/reports.ts): newest first, grouped by message.
 function ErrorReports(){
  const [reports,setReports]=useState<any[]|null>(null),[error,setError]=useState('');

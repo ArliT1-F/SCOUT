@@ -17,7 +17,7 @@ import {fileURLToPath} from 'node:url';
 // the mark as its favicon, and the drawer's classes are actually rendered.
 
 const css=await readFile(fileURLToPath(new URL('../src/style.css',import.meta.url)),'utf8');
-const main=await readFile(fileURLToPath(new URL('../src/main.tsx',import.meta.url)),'utf8');
+const panel=await readFile(fileURLToPath(new URL('../src/panel.tsx',import.meta.url)),'utf8');
 const html=await readFile(fileURLToPath(new URL('../index.html',import.meta.url)),'utf8');
 const clean=css.replace(/\/\*[\s\S]*?\*\//g,'');
 
@@ -61,9 +61,9 @@ test('the panel ships a phone drawer, and the drawer is real',()=>{
  assert.match(clean,/env\(safe-area-inset/,'notches and home indicators');
  // and the classes the stylesheet asks for are actually rendered
  for(const token of ['mobile-bar','mobile-bar-button','nav-backdrop','sidebar'])
-  assert.ok(main.includes(token),`src/main.tsx should render ${token}`);
- assert.match(main,/aria-label="Open the panel navigation"/,'the drawer handle is labelled for screen readers');
- assert.match(main,/aria-expanded=\{navOpen\}/,'the handle reports whether the drawer is open');
+  assert.ok(panel.includes(token),`src/panel.tsx should render ${token}`);
+ assert.match(panel,/aria-label="Open the panel navigation"/,'the drawer handle is labelled for screen readers');
+ assert.match(panel,/aria-expanded=\{navOpen\}/,'the handle reports whether the drawer is open');
 });
 
 test('index.html carries the mark and the phone meta the pages rely on',()=>{

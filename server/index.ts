@@ -32,7 +32,7 @@ import {appPath,resolveDistDir,readInstalledEnv,readHostVersion} from './runtime
 import {hostname} from 'node:os';
 import {createBetaService,Installation,ACCOUNT_COOKIE,CLIENT_ADDRESS_HEADER,ACCOUNT_TTL_MS,accountCookie,clearedAccountCookie,DEVICE_POLL_INTERVAL_MS,DEFAULT_DOWNLOAD_URL,DEFAULT_DOWNLOAD_VERSION,MAX_REVOKE_REASON,type BetaContext,type BetaResult,type BetaRuntime} from './beta.js';
 import {LicenceMonitor} from './licensing.js';
-import {PlatformStore,isPlatformOwner,platformOwnerEmail,normalizeEmail,METRIC_KINDS,type MetricKind,type MetricEvent,configHash} from './platform.js';
+import {PlatformStore,publicSettings,isPlatformOwner,platformOwnerEmail,normalizeEmail,METRIC_KINDS,type MetricKind,type MetricEvent,configHash} from './platform.js';
 import {PlatformDeviceService,PlatformSyncAgent,SyncOutbox} from './platform-sync.js';
 import {ReleaseRegistry,RequestLog,healthSnapshot} from './operations.js';
 import {ReleaseNotes,latestInstallable,type ReleaseView} from './changelog.js';
@@ -561,7 +561,7 @@ server.on('upgrade',(req,socket,head)=>{
 // Parts of the snapshot that are created further down this file. The broadcast timer can tick while
 // startup is still awaiting, before they exist; that tick sends them as absent instead of throwing.
 function lateView<T>(read:()=>T):T|undefined {try{return read()}catch{return undefined}}
-function snapshot(session?:PanelSessionView){const active=archives.active;return {state:store.state,lastSeen:store.lastSeen,revision:store.revision,serverTime:Date.now(),config,controls,layout,overlay,lease:lease.view(session?.principalId||undefined),recording:recorder.status,archive:active?{id:active.id,name:active.name,startedAt:active.startedAt,eventCount:active.events.length}:null,gsi:feed.snapshot(),events:events.snapshot(),highlights:highlights.recent(),skins:skins.view(),sides:store.revision?sides.resolve(store.state,config):configSides(config),series:seriesState(store.state,config),radars,obs:{config:obsConfig,status:obs.status()},vmix:lateView(()=>({config:vmixConfig,status:vmix.status()})),updates:lateView(()=>updates.view()),...(session?{session}:{}),platform:{settings:platform.settings,activeTournamentId:platform.data.activeTournamentId},shell:shell.view()}}
+function snapshot(session?:PanelSessionView){const active=archives.active;return {state:store.state,lastSeen:store.lastSeen,revision:store.revision,serverTime:Date.now(),config,controls,layout,overlay,lease:lease.view(session?.principalId||undefined),recording:recorder.status,archive:active?{id:active.id,name:active.name,startedAt:active.startedAt,eventCount:active.events.length}:null,gsi:feed.snapshot(),events:events.snapshot(),highlights:highlights.recent(),skins:skins.view(),sides:store.revision?sides.resolve(store.state,config):configSides(config),series:seriesState(store.state,config),radars,obs:{config:obsConfig,status:obs.status()},vmix:lateView(()=>({config:vmixConfig,status:vmix.status()})),updates:lateView(()=>updates.view()),...(session?{session}:{}),platform:{settings:publicSettings(platform.settings),activeTournamentId:platform.data.activeTournamentId},shell:shell.view()}}
 function broadcast(){const data=JSON.stringify(snapshot()); for(const client of wss.clients) if(client.readyState===WebSocket.OPEN){if(client.bufferedAmount>1e6) client.terminate(); else client.send(data)}}
 // The first snapshot of a connection carries *that* connection's session view, so the panel knows
 // whether it is local, remote, authenticated and when its session expires without a second request.
@@ -637,7 +637,7 @@ function checkedConfig(raw:unknown,res:express.Response){
 app.get('/api/platform/status',async(req,res)=>{
  await refreshPlatformSettings();
  const account:any=await currentAccount(req).catch(()=>null);
- res.json({ownerConfigured:Boolean(platformOwnerEmail()),isOwner:isPlatformOwner(account?.email),account:account?{id:account.id,email:account.email,status:account.status}:null,settings:platform.settings,activeTournamentId:platform.data.activeTournamentId,tournaments:account?platform.listFor(account.id):[],publicStats:platform.settings.publicStatsEnabled?platform.adminSummary([]).totals:null});
+ res.json({ownerConfigured:Boolean(platformOwnerEmail()),isOwner:isPlatformOwner(account?.email),account:account?{id:account.id,email:account.email,status:account.status}:null,settings:publicSettings(platform.settings),activeTournamentId:platform.data.activeTournamentId,tournaments:account?platform.listFor(account.id):[],publicStats:platform.settings.publicStatsEnabled?platform.adminSummary([]).totals:null});
 });
 app.get('/api/platform/stats',async(_req,res)=>{
  await refreshPlatformSettings(); // public aggregates for /welcome (owner enables them in /admin)

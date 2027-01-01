@@ -3,8 +3,8 @@ import {HostLog} from './host-log';
 import React,{useEffect,useState} from 'react';
 // The panel's fetch: it carries a token-header session too, so a remote operator's dashboard works.
 import {apiFetch} from './session';
-import {DownloadCard} from './site';
-import {TournamentsCard} from './platform-admin';
+import {DownloadCard} from './account-ui';
+import {TournamentsCard} from './account-cards';
 import type {AccountView,DownloadView} from '../server/beta';
 
 // The app's dashboard — `/app`, opened by the Tauri shell on the local host. This is the surface the

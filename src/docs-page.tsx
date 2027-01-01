@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {BookOpen, Check, Copy} from 'lucide-react';
-import {SiteNav, SiteFooter} from './site';
+import {SiteNav, SiteFooter, PAGE_META, useDocumentMeta} from './site';
 
 // scoutcs2.xyz/docs — how to operate SCOUT, start to finish. Every screenshot in public/docs/ is the
 // real app, captured with a simulated match (see the scripts in docs/ and the README). Sections are
@@ -218,6 +218,7 @@ SCOUT_UPDATES=off        # never check for updates`}</Code>
 ];
 
 export function DocsPage(){
+ useDocumentMeta(PAGE_META['/docs']);
  const [active,setActive]=useState(SECTIONS[0].id);
  useEffect(()=>{
   if(typeof IntersectionObserver==='undefined') return;
