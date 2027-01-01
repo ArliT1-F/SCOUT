@@ -35,6 +35,8 @@ src-tauri/gen/
 build/
 dist-stage/
 dist-installer/
+dist-stage-next/
+dist-rehearsal/
 public/download/*
 !public/download/README.txt
 config/account-service/

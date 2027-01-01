@@ -16,6 +16,10 @@ import {Transform} from 'node:stream';
 
 export const DEFAULT_UPDATE_URL='https://scoutcs2.xyz/api/updates/latest';
 export const CHECK_EVERY_MS=6*60*60*1000;
+/** After a check that got no answer: the website's host sleeps when idle and needs about a minute to wake. */
+export const RETRY_AFTER_MS=5*60*1000;
+const FIRST_CHECK_MS=15_000;
+const CHECK_TIMEOUT_MS=60_000;
 
 export interface UpdateOffer {version:string;url:string;notes:string;sha256:string|null;sizeBytes:number|null;publishedAt:number|null}
 export type DownloadState='idle'|'downloading'|'ready'|'failed';
@@ -58,8 +62,9 @@ export class UpdateManager {
  private error:string|null=null;
  private latest:UpdateOffer|null=null;
  private download:UpdateView['download']={state:'idle',received:0,total:null,file:null,error:null,version:null};
- private timer?:ReturnType<typeof setInterval>;
- constructor(private readonly options:{current:string;source:string;dir:string;settingsFile:string;fetch?:typeof fetch;now?:()=>number;changed?:()=>void}){}
+ private timer?:ReturnType<typeof setTimeout>;
+ private run=0;
+ constructor(private readonly options:{current:string;source:string;dir:string;settingsFile:string;fetch?:typeof fetch;now?:()=>number;changed?:()=>void;firstCheckMs?:number;retryMs?:number}){}
 
  async load(){
   try{const saved=JSON.parse(await readFile(this.options.settingsFile,'utf8'));if(typeof saved?.autoCheck==='boolean') this.autoCheck=saved.autoCheck}
@@ -70,15 +75,21 @@ export class UpdateManager {
   return {current:this.options.current,autoCheck:this.autoCheck,source:this.options.source,checking:this.checking,lastCheckedAt:this.lastCheckedAt,error:this.error,
    latest:this.latest,available:!!this.latest&&compareVersions(this.latest.version,this.options.current)>0,download:{...this.download}};
  }
- /** Checks now and every few hours while automatic checking is on. */
+ /** Checks shortly after starting, then every few hours (sooner after a failed check) while automatic checking is on. */
  start(){
   this.stop();
   if(!this.autoCheck) return;
-  setTimeout(()=>void this.check().catch(()=>{}),15_000).unref?.();
-  this.timer=setInterval(()=>void this.check().catch(()=>{}),CHECK_EVERY_MS);
+  this.schedule(this.options.firstCheckMs??FIRST_CHECK_MS,this.run);
+ }
+ private schedule(delay:number,run:number){
+  this.timer=setTimeout(async()=>{
+   await this.check().catch(()=>{});
+   // stop() or a restart while the check was running owns the schedule now.
+   if(run===this.run) this.schedule(this.error?this.options.retryMs??RETRY_AFTER_MS:CHECK_EVERY_MS,run);
+  },delay);
   this.timer.unref?.();
  }
- stop(){if(this.timer) clearInterval(this.timer);this.timer=undefined}
+ stop(){this.run++;if(this.timer) clearTimeout(this.timer);this.timer=undefined}
  async setAutoCheck(on:boolean){
   this.autoCheck=on;
   await mkdir(path.dirname(this.options.settingsFile),{recursive:true});
@@ -90,7 +101,7 @@ export class UpdateManager {
   if(this.checking) return this.view();
   this.checking=true;this.options.changed?.();
   try{
-   const response=await (this.options.fetch||fetch)(this.options.source,{headers:{Accept:'application/json','User-Agent':`SCOUT/${this.options.current}`},signal:AbortSignal.timeout(10_000)});
+   const response=await (this.options.fetch||fetch)(this.options.source,{headers:{Accept:'application/json','User-Agent':`SCOUT/${this.options.current}`},signal:AbortSignal.timeout(CHECK_TIMEOUT_MS)});
    if(response.status===404){this.latest=null;this.error=null;return this.view()}
    if(!response.ok) throw new Error(`the update server answered ${response.status}`);
    this.latest=parseOffer(await response.json(),this.options.source);

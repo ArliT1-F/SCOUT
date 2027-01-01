@@ -33,7 +33,7 @@ changed.
 | Persistent state | JSON/JSONL files (no ORM on the host): `config/*.json`, `config/beta/store.json`, `config/platform/store.json`, `recordings/audit.jsonl`, `recordings/matches.json` — all gitignored where they hold secrets |
 | Desktop runtime | Tauri v2 Windows shell (`src-tauri/`) — launcher GUI + transparent click-through overlay over the CS2 window; starts the bundled Node host itself |
 | Windows packaging | `scripts/build-installer.mjs` → staged tree (panel build, `tsc` server build, Tauri shell, Node runtime, WebView2 bootstrapper, smoke test) → Inno Setup 6.3+ wizard `SCOUT-Setup-<version>.exe` (`installer/scout.iss`) |
-| CI | `.github/workflows/ci.yml` (active) + `ci/release.yml` (not installed; see `ci/README.md`) |
+| CI | `.github/workflows/ci.yml` + `.github/workflows/release.yml` (see `docs/RELEASE.md`) |
 
 ### Deployment surfaces (locked by `docs/SURFACES.md`)
 
@@ -177,7 +177,7 @@ No public registration endpoint exists (spec-compliant). No password-recovery fl
 | `npm run package:windows` | `node scripts/build-installer.mjs` → `dist-installer/SCOUT-Setup-<version>.exe` | Windows, Rust + Tauri CLI, Inno Setup 6.3+; stages panel build, `tsc -p tsconfig.build.json` server build, shell exe, Node runtime, WebView2 bootstrapper, **runs a staged-host smoke test**, then packs |
 | `npm run shell:test` | `cargo test` for `src-tauri/core` (geometry, plan, config, licence parser) | Rust toolchain |
 | `npm run shell:test:win32` | Win32 layer vs fake `user32` (`src-tauri/verify/run.sh`) | bash + Rust |
-| `ci/release.yml` | Tag/dispatch → same packaging script on `windows-latest`, `SHA256SUMS.txt`, GitHub release | workflow must be copied into `.github/workflows/` first (`ci/README.md`) |
+| `.github/workflows/release.yml` | Tag/dispatch → same packaging script on `windows-latest`, update rehearsal, `SHA256SUMS.txt`, draft GitHub release | a person publishes the draft |
 
 Installer facts: bundled Node runtime (no Node on the observer machine), data in `%APPDATA%\SCOUT`
 (separated from the read-only program tree via `SCOUT_APP_ROOT`, `server/runtime.ts`), GUI required
@@ -261,7 +261,7 @@ licence states (`tests/licensing.test.ts`), the hosted account service driven ov
   `src-tauri` glue is type-checked against Tauri 2.12 docs only).
 - Windows installer build, WebView2, path-with-spaces install, SmartScreen flow.
 - Venue-network reliability and any production deployment of the account service.
-- `ci/release.yml` has never executed here (workflow file only).
+- The release workflow had never executed when this baseline was written; it first built an installer on 1 January 2027.
 
 ## 9. External services and credentials required for deployment
 

@@ -21,11 +21,11 @@
 ; ---------------------------------------------------------------------------------------------
 
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "0.2.0"
 #endif
 ; VersionInfoVersion must be a four-part number; the build script passes it, this is the fallback.
 #ifndef VersionWin
-  #define VersionWin "0.1.0.0"
+  #define VersionWin "0.2.0.0"
 #endif
 #ifndef StageRoot
   #define StageRoot "..\dist-stage"
@@ -202,6 +202,34 @@ var
 function DataDir: String;
 begin
   Result := ExpandConstant('{#DataDir}');
+end;
+
+{ A silent install still walks through every page, and a plain MsgBox appears even with
+  /SUPPRESSMSGBOXES. An update the app starts must never stop at a dialog, so silently a notice
+  goes to the setup log and a "continue anyway?" question continues. }
+procedure Tell(const Text: String);
+begin
+  if WizardSilent then
+    Log(Text)
+  else
+    MsgBox(Text, mbInformation, MB_OK);
+end;
+
+function ContinueAnyway(const Text: String): Boolean;
+begin
+  if WizardSilent then
+  begin
+    Log(Text + ' (silent: continuing)');
+    Result := True;
+  end
+  else
+    Result := MsgBox(Text, mbConfirmation, MB_YESNO) = IDYES;
+end;
+
+{ The SCOUT app started this installer to update itself (server/updates.ts, src-tauri/src/main.rs). }
+function RelaunchAfterUpdate: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
 end;
 
 function GenerateToken(const Len: Integer): String;
@@ -629,11 +657,10 @@ begin
     if Length(Trim(SettingsPage.Values[1])) < 8 then
     begin
       SettingsPage.Values[1] := GenerateToken(32);
-      MsgBox('The GSI token was empty or very short, so a new one was generated: ' +
+      Tell('The GSI token was empty or very short, so a new one was generated: ' +
              SettingsPage.Values[1] + #13#10#13#10 +
              'Both CS2 and the host use this value. It is written to gsi_token.txt in the data ' +
-             'directory; if you change it later, change it in the CS2 cfg file too.',
-             mbInformation, MB_OK);
+             'directory; if you change it later, change it in the CS2 cfg file too.');
     end;
     if Length(Trim(SettingsPage.Values[2])) < 8 then
       SettingsPage.Values[2] := GenerateToken(40);
@@ -645,9 +672,9 @@ begin
 
     if PortLooksBusy(Port) then
     begin
-      if MsgBox('Something on this machine is already listening on port ' + Port + '.' + #13#10#13#10 +
+      if not ContinueAnyway('Something on this machine is already listening on port ' + Port + '.' + #13#10#13#10 +
                 'If that is not SCOUT itself, the host will not start until the port is free. ' +
-                'Continue anyway?', mbConfirmation, MB_YESNO) = IDNO then
+                'Continue anyway?') then
       begin
         Result := False;
         Exit;
@@ -662,11 +689,10 @@ begin
     Value := Trim(Cs2Page.Values[0]);
     if not DirExists(Value) then
     begin
-      if MsgBox('The folder' + #13#10#13#10 + Value + #13#10#13#10 +
+      if not ContinueAnyway('The folder' + #13#10#13#10 + Value + #13#10#13#10 +
                 'does not exist. Install the GSI config somewhere else, or continue and copy ' +
                 'config\gamestate_integration_overlay.cfg from the data directory into CS2''s ' +
-                'cfg folder yourself later.',
-                mbConfirmation, MB_YESNO) = IDNO then
+                'cfg folder yourself later.') then
       begin
         Result := False;
         Exit;
@@ -674,11 +700,10 @@ begin
     end
     else if not CfgDirWritable(Value) then
     begin
-      MsgBox('Windows would not let this installer write into' + #13#10#13#10 + Value + #13#10#13#10 +
+      Tell('Windows would not let this installer write into' + #13#10#13#10 + Value + #13#10#13#10 +
              'Close the installer, right-click it and choose "Run as administrator" to install ' +
              'the CS2 config, or continue and copy the file there yourself. Everything else ' +
-             'installs normally without administrator rights.',
-             mbInformation, MB_OK);
+             'installs normally without administrator rights.');
     end;
   end;
 end;
@@ -749,23 +774,24 @@ begin
     if DirExists(CfgDir) then
     begin
       if not WriteGsiConfig(CfgDir) then
-        MsgBox('The CS2 Game State Integration config could not be written to' + #13#10#13#10 +
+        Tell('The CS2 Game State Integration config could not be written to' + #13#10#13#10 +
                CfgDir + #13#10#13#10 +
                'Copy config\gamestate_integration_overlay.cfg from' + #13#10 +
                Root + '\config' + #13#10 +
                'into CS2''s cfg folder yourself, or run this installer as administrator. ' +
-               'Everything else is installed.',
-               mbInformation, MB_OK);
+               'Everything else is installed.');
     end
     else
-      MsgBox('The CS2 cfg folder was not found, so the Game State Integration config was not ' +
+      Tell('The CS2 cfg folder was not found, so the Game State Integration config was not ' +
              'installed.' + #13#10#13#10 +
              'Copy config\gamestate_integration_overlay.cfg from' + #13#10 + Root + '\config' + #13#10 +
              'into CS2''s game\csgo\cfg folder (the panel''s Setup guide tab says the ' +
-             'same).', mbInformation, MB_OK);
+             'same).');
   end;
 
-  if IsTaskSelected('panelaccess') then
+  { The rule names node.exe and the port, and an update from the app keeps both: adding it again would
+    only interrupt the update with a Windows approval prompt. }
+  if IsTaskSelected('panelaccess') and not RelaunchAfterUpdate then
     ApplyFirewallRule;
 end;
 
@@ -799,11 +825,6 @@ begin
         Log('data directory kept: ' + DataRoot);
     end;
   end;
-end;
-
-function RelaunchAfterUpdate: Boolean;
-begin
-  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
 end;
 
 function GetPort(Param: String): String;

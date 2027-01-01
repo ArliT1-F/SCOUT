@@ -12,6 +12,7 @@
 // recordings/ops/releases.json between deploys).
 //
 // A release file's front matter (all optional):
+//   draft: true (notes waiting for their installer: not shown anywhere yet)
 //   version: 0.2.0   title: …   date: 2026-12-02   url: https://…/SCOUT-Setup-0.2.0.exe   sha256: <64 hex>   size: <bytes>
 // A changelog post's front matter:
 //   title: …   date: 2026-12-02 (both required)   tags: Website, Security   release: 0.2.0 (optional)
@@ -24,6 +25,8 @@ export interface ReleaseFile {
  version:string;title:string|null;date:number|null;
  url:string|null;sha256:string|null;sizeBytes:number|null;
  notes:string;file:string;
+ /** Written ahead of its installer: loaded by nobody until the line is removed. */
+ draft?:boolean;
 }
 /** What the website shows and serves for one version. Nothing private (no downloads, no publisher). */
 export interface ReleaseView {
@@ -93,7 +96,9 @@ export function parseReleaseFile(text:string,fileName:string):{entry:ReleaseFile
   if(!/^\d+$/.test(fields.size)) return {error:`${fileName}: the size is a number of bytes`};
   sizeBytes=Number(fields.size);
  }
- return {entry:{version,title:fields.title?.slice(0,140)||null,date:date.date,url,sha256,sizeBytes,notes:body.trim().slice(0,MAX_NOTES),file:fileName}};
+ const draft=(fields.draft||'false').toLowerCase();
+ if(draft!=='true'&&draft!=='false') return {error:`${fileName}: draft is true or false`};
+ return {entry:{version,...(draft==='true'?{draft:true}:{}),title:fields.title?.slice(0,140)||null,date:date.date,url,sha256,sizeBytes,notes:body.trim().slice(0,MAX_NOTES),file:fileName}};
 }
 
 /** Parses changelog/<name>.md. A post needs a title and a date: the changelog is ordered by date. */
@@ -130,6 +135,7 @@ export async function loadReleaseFiles(dir:string,warn:(message:string)=>void=de
  for(const {name,text} of await markdownFiles(dir,warn)){
   const parsed=parseReleaseFile(text,name);
   if('error' in parsed){warn(parsed.error);continue}
+  if(parsed.entry.draft) continue;
   if(entries.some(entry=>entry.version===parsed.entry.version)){warn(`${name}: version ${parsed.entry.version} is already in another file`);continue}
   entries.push(parsed.entry);
  }

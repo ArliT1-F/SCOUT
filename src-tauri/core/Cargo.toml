@@ -1,6 +1,6 @@
 [package]
 name = "scout-shell-core"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.77"
 description = "Pure decision logic of the SCOUT overlay shell: which rectangle to cover, when to show or hide, and how the shell is configured. No dependencies, so it builds and tests anywhere."

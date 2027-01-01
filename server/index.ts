@@ -28,7 +28,7 @@ import {ObsBridge} from './obs.js';
 import {VmixBridge,vmixConfigSchema,type VmixConfig} from './vmix.js';
 import {obsConfigSchema,defaultObsConfig,planObsToScout,type ObsConfig} from './obs-config.js';
 import {PanelAuth,PANEL_COOKIE,cookieValue,isLoopbackAddress,originTrusted,requestIsSecure,clearedCookie,panelUrls,hasCapability,type PanelSessionView,type PanelCapability,type Principal,type PanelRole} from './auth.js';
-import {appPath,resolveDistDir,readInstalledEnv} from './runtime.js';
+import {appPath,resolveDistDir,readInstalledEnv,readHostVersion} from './runtime.js';
 import {hostname} from 'node:os';
 import {createBetaService,Installation,ACCOUNT_COOKIE,CLIENT_ADDRESS_HEADER,ACCOUNT_TTL_MS,accountCookie,clearedAccountCookie,DEVICE_POLL_INTERVAL_MS,DEFAULT_DOWNLOAD_URL,DEFAULT_DOWNLOAD_VERSION,MAX_REVOKE_REASON,type BetaContext,type BetaResult,type BetaRuntime} from './beta.js';
 import {LicenceMonitor} from './licensing.js';
@@ -198,7 +198,7 @@ const requests=new RequestLog();
 const startedAt=Date.now();
 // What /healthz and the operations tab report: the manifest next to the program. The installer writes
 // the release version into it; a checkout reports the repository's own.
-const hostVersion=await readFile(appPath('package.json'),'utf8').then(text=>String(JSON.parse(text).version||'unknown')).catch(()=>'unknown');
+const hostVersion=readHostVersion();
 const betaContext=(req:express.Request):BetaContext=>({address:clientAddress(req),userAgent:req.get('user-agent')||'',origin:betaOrigin(req),secure:requestIsSecure(req.headers)});
 // The origin an invite link or a launcher code points at: the address the operator actually used,
 // so the link works on the observer machine and on the phone that approves a launcher.

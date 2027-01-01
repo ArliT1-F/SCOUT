@@ -590,7 +590,8 @@ if(options.installer){
                  '(https://jrsoftware.org/isdl.php), or pass --iscc <path to ISCC.exe>:\n  '+
                  wingetInnoSetup);
   mkdirSync(options.out,{recursive:true});
-  const versionWin=options.version.split('.').concat(['0','0','0']).slice(0,4).join('.');
+  // VersionInfoVersion is numbers only: 0.2.0-beta.1 becomes 0.2.0.0.
+  const versionWin=options.version.split(/[-+]/)[0].split('.').concat(['0','0','0']).slice(0,4).join('.');
   const isccArgs=[
     `/DAppVersion=${options.version}`,
     `/DVersionWin=${versionWin}`,
@@ -701,6 +702,9 @@ function findIscc(){
     'C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe',
     'C:\\Program Files\\Inno Setup 6\\ISCC.exe',
     path.join(process.env.LOCALAPPDATA||'','Programs','Inno Setup 6','ISCC.exe'),
+    'C:\\Program Files\\Inno Setup 7\\ISCC.exe',
+    'C:\\Program Files (x86)\\Inno Setup 7\\ISCC.exe',
+    path.join(process.env.LOCALAPPDATA||'','Programs','Inno Setup 7','ISCC.exe'),
   ].filter(Boolean);
   for(const candidate of candidates) if(existsSync(candidate)) return candidate;
   return capture('where',['ISCC.exe'])||capture('which',['iscc'])||'';
@@ -730,7 +734,8 @@ async function smokeTest(stage,hostStage,version){
       ...process.env,
       NODE_ENV:'production',
       PORT:String(port),
-      SCOUT_APP_ROOT:hostStage,
+      // The layout of a real install: the shell passes the program root, and the host is in host/ below it.
+      SCOUT_APP_ROOT:stage,
       SCOUT_SURFACE:'host',
       GSI_TOKEN:token,
       SCOUT_REMOTE:'off',
@@ -766,6 +771,10 @@ async function smokeTest(stage,hostStage,version){
     if(!dashboard.ok) fail(`The app dashboard answered ${dashboard.status}.`);
     const surface=await (await fetch(`${base}/api/surface`)).json();
     if(surface.surface!=='host') fail('The staged desktop host is incorrectly running in website mode.');
+
+    // The updater compares releases with this. An install that answers "unknown" is offered itself forever.
+    const health=await (await fetch(`${base}/healthz`)).json();
+    if(health.version!==version) fail(`The staged host says it is version ${health.version}, not ${version}.`);
 
     const obs=await fetch(`${base}/obs`);
     if(!obs.ok) fail(`The OBS page answered ${obs.status}.`);

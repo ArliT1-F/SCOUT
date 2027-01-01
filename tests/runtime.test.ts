@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {readInstalledEnv} from '../server/runtime';
+import {readHostVersion,readInstalledEnv} from '../server/runtime';
 
 const repository=fileURLToPath(new URL('..',import.meta.url));
 
@@ -41,4 +41,15 @@ test('the modules compiled into the packaged host never call require()',async()=
   const source=(await readFile(path.join(repository,file),'utf8')).split('\n').filter(line=>!line.trim().startsWith('//')).join('\n');
   assert.doesNotMatch(source,/(^|[^\w.])require\s*\(/,`${file} calls require(), which does not exist in the packaged ES-module host`);
  }
+});
+
+test('an installed host finds its version, whichever folder the launcher calls the app root',async t=>{
+ const app=await mkdtemp(path.join(tmpdir(),'scout-runtime-'));
+ t.after(()=>rm(app,{recursive:true,force:true}));
+ assert.equal(readHostVersion(app),'unknown');
+ await mkdir(path.join(app,'host'));
+ await writeFile(path.join(app,'host','package.json'),JSON.stringify({version:'0.2.0'}));
+ assert.equal(readHostVersion(app),'0.2.0','the desktop app passes {app}');
+ assert.equal(readHostVersion(path.join(app,'host')),'0.2.0','scout-host.cmd may pass {app}\\host');
+ assert.equal(readHostVersion(repository),JSON.parse(await readFile(path.join(repository,'package.json'),'utf8')).version,'a checkout');
 });
