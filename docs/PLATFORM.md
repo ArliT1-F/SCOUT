@@ -40,6 +40,11 @@ settings. Settings (`maxTournamentsPerUser`, `applicationsOpen`, `reviewNote`,
 in `platform.settings`; connected central panels receive them immediately or on the next
 ~1-second WebSocket heartbeat.
 
+The reviewer list (`betaReviewers`) and the address that last saved the settings (`updatedBy`) are
+returned only to the signed-in owner, by `/api/platform/admin`. `/api/platform/status`,
+`/api/status`, `/ws` and device sync send `publicSettings()` from `server/platform.ts`, an explicit
+list of fields, so a new setting stays private until it is added there.
+
 ### One settings desk
 In hosted account mode the **account service's persisted `/settings` row is authoritative**.
 The host reads it with its service key and forwards owner writes with the owner's account

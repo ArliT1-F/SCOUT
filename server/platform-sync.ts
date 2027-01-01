@@ -8,7 +8,7 @@ import {overlaySchema} from './overlay.js';
 import {emptyRadars} from './radars.js';
 import {createEventPack,eventPackSchema,restoreEventPack,type EventPack} from './packs.js';
 import {GRACE_MS} from './licensing.js';
-import {configHash,DEFAULT_PLATFORM_SETTINGS,METRIC_KINDS,PlatformStore,type ConfigReceipt,type MetricEvent,type MetricKind,type PlatformSettings} from './platform.js';
+import {configHash,DEFAULT_PLATFORM_SETTINGS,METRIC_KINDS,PlatformStore,publicSettings,type ConfigReceipt,type MetricEvent,type MetricKind,type PublicPlatformSettings} from './platform.js';
 
 export const SYNC_INTERVAL_MS=15_000;
 const SKEW_RETRY_MS=5*60_000;
@@ -16,7 +16,7 @@ const neutralOverlay=()=>overlaySchema.parse({widgets:[]});
 /** Reuse the trusted pack transport, but never export per-venue calibration or overlay design. */
 export const createMatchPack=(config:ScoutConfig,uploadRoot:string)=>createEventPack(config,emptyRadars(),emptyLayout(),neutralOverlay(),uploadRoot);
 export interface SyncTournament {id:string;name:string;configHash:string;configVersion:number;updatedAt:number;pack?:EventPack}
-export interface SyncReply {status:'active'|'revoked'|'unsupported';settings?:PlatformSettings;tournament?:SyncTournament|null}
+export interface SyncReply {status:'active'|'revoked'|'unsupported';settings?:PublicPlatformSettings;tournament?:SyncTournament|null}
 export interface MetricsReply {status:'active'|'revoked'|'unsupported';acknowledged?:string[];conflicts?:string[];rejected?:string[];configs?:ConfigReceipt[]}
 const credentialsSchema=z.object({deviceId:z.string().min(1).max(100),installationId:z.string().min(1).max(100),token:z.string().min(1).max(200)}).strip();
 const syncRequestSchema=credentialsSchema.extend({
@@ -53,7 +53,7 @@ export class PlatformDeviceService {
   if(!auth.ok||auth.value.status!=='active')return auth;
   await this.readSettings();
   const reply:SyncReply={status:'active'};
-  if(input.knownSettingsVersion!==this.platform.settings.version)reply.settings=this.platform.settings;
+  if(input.knownSettingsVersion!==this.platform.settings.version)reply.settings=publicSettings(this.platform.settings);
   const t=this.platform.activeFor(auth.value.accountId);
   if(!t||!t.config||!t.configHash)reply.tournament=null;
   else{
