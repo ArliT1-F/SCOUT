@@ -62,6 +62,19 @@ cookie, session and lease contract. Local tournament state, GSI processing, over
 OBS integration and recordings never leave the venue machine; only the account plane is mirrored
 to Supabase.
 
+### Browser code (one build, one download per page)
+
+- `src/main.tsx` is the entry every address shares. It only reads the address and `import()`s one page:
+  `outputs.tsx` (`/obs`, `/game`, `/radar`), `panel.tsx` (`/`, `/panel`, `/app`), `site.tsx`,
+  `docs-page.tsx`, `releases-page.tsx` or `platform-admin.tsx`. The address list is `PAGES` in
+  `src/routes.ts`; `vite.config.ts` uses it to start the right download from `index.html`.
+- The website must not import panel files, nor the outputs either of them. Code two of them need goes in
+  a small file of its own (`api.ts`, `account-ui.tsx`, `feed.ts`). `tests/page-loading.test.ts` fails
+  when a page starts downloading another page's code.
+- An output or the panel loads everything before it draws and fetches no code later, so a host that
+  restarts or updates mid-match cannot break it. If a page's code does not arrive, `src/load-page.ts`
+  waits for the host and reloads; an OBS source keeps trying and stays transparent.
+
 ### Supabase (database mirror)
 
 - `supabase/migrations/001/002/003`: version-controlled PostgreSQL schema for the account plane

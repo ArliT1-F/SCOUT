@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createElement} from 'react';
 import {renderToString} from 'react-dom/server';
-import {ANALYTICS_EVENT_ALLOWLIST,LandingPage,ApplyPage,DownloadPage,PAGE_META,PrivacyPage,SITE_ROUTES,validateApplication} from '../src/site';
+import {ANALYTICS_EVENT_ALLOWLIST,LandingPage,ApplyPage,DownloadPage,PAGE_META,PrivacyPage,validateApplication} from '../src/site';
+import {SITE_ROUTES,isSiteRoute as isRoute} from '../src/routes';
 
 // Phase 1 (INSTRUCTIONS 3.1–3.6): the public pages say the right thing, private pages stay out of
 // search indexes, the application form validates like the server and reports errors accessibly, and
@@ -82,7 +83,7 @@ test('index.html ships social metadata and public indexing defaults',async()=>{
 });
 
 test('the terms and privacy drafts are linked, dated, reachable and say they are drafts',async()=>{
- const {TermsPage,LEGAL,SiteFooter:Footer,PAGE_META:META,isSiteRoute:isRoute}=await import('../src/site');
+ const {TermsPage,LEGAL,SiteFooter:Footer,PAGE_META:META}=await import('../src/site');
  const terms=clean(renderToString(createElement(TermsPage)));
  const privacy=clean(renderToString(createElement(PrivacyPage)));
  for(const html of [terms,privacy]){
