@@ -10,7 +10,9 @@ import {
  digestSecret,secretMatches,hashToken,accountView,ACCOUNT_TTL_MS,DEVICE_CODE_TTL_MS,MAX_APPLICATIONS_PER_HOUR,MAX_LOGIN_FAILURES,MIN_PASSWORD,
  type AccountView,BetaContext,
 } from '../server/beta';
-import {DownloadCard,isSiteRoute,LandingPage,ApplyPage,LoginPage,SiteNav} from '../src/site';
+import {DownloadCard} from '../src/account-ui';
+import {isSiteRoute} from '../src/routes';
+import {LandingPage,ApplyPage,LoginPage,SiteNav} from '../src/site';
 import {AppHome} from '../src/launcher-gui';
 
 // The closed beta as it behaves, not as it is described: a stranger may apply and nothing else, an

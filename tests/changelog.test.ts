@@ -10,7 +10,8 @@ import {renderToString} from 'react-dom/server';
 import {changelogFeed,latestInstallable,loadChangelogPosts,loadReleaseFiles,parseChangelogPost,parseReleaseFile,releaseCatalog,ReleaseNotes,summarize} from '../server/changelog';
 import type {ReleaseInfo} from '../server/operations';
 import {websitePathAllowed} from '../server/surface';
-import {Changelog,ReleaseDetail,ReleaseList,UpdateChannel,changelogTags,releaseRouteFor,type ChangelogEntry,type ReleaseView} from '../src/releases-page';
+import {Changelog,ReleaseDetail,ReleaseList,UpdateChannel,changelogTags,type ChangelogEntry,type ReleaseView} from '../src/releases-page';
+import {releaseRouteFor} from '../src/routes';
 import {platformHost} from './helpers/platform-host';
 
 const SHA='ab'.repeat(32);

@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 // propagated to the whole document canvas, which paints an opaque frame and hides the gameplay —
 // so the output routes must never let <html> or <body> carry a background of their own.
 const css=await readFile(fileURLToPath(new URL('../src/style.css',import.meta.url)),'utf8');
+const outputs=await readFile(fileURLToPath(new URL('../src/outputs.tsx',import.meta.url)),'utf8');
 const entry=await readFile(fileURLToPath(new URL('../src/main.tsx',import.meta.url)),'utf8');
 
 type Rule={selector:string;declarations:string};
@@ -69,5 +70,8 @@ test('output routes are tagged transparent before the first paint',()=>{
  assert.ok(guard,'main.tsx must tag <html> for the output routes at module scope');
  assert.ok(/body\??\.classList\.add\('output-body'\)/.test(guard![0]),'the module-scope tag must cover <body> too');
  assert.ok(entry.indexOf('createRoot(document')>guard!.index,'tagging after mount leaves an opaque first frame in OBS');
- assert.ok(entry.includes('if(isOutputRoute)return <Output'),'/obs and /game must render the shared Output renderer');
+ assert.ok(entry.indexOf('loadPage(page')>guard!.index,'tagging after the page code arrives leaves an opaque frame while it downloads');
+ assert.ok(entry.indexOf("import './style.css'")>-1,'the transparent rules must be in the stylesheet the document links, not in one that arrives later');
+ assert.match(entry,/if\(isOutputRoute\)\{const \{OutputPage\}=await import\('\.\/outputs'\);return <OutputPage/,'the output routes must load the output page');
+ assert.ok(outputs.includes('return <Output '),'/obs and /game must render the shared Output renderer');
 });

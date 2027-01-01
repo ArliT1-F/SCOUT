@@ -7,7 +7,8 @@ import {renderToString} from 'react-dom/server';
 import {surfaceFromEnv,websitePathAllowed} from '../server/surface.js';
 import {DEFAULT_PLATFORM_SETTINGS,sanitizeSettings} from '../server/platform.js';
 import {MatchEditor} from '../src/admin.js';
-import {ProfilePage,SiteFooter,isSiteRoute} from '../src/site.js';
+import {ProfilePage,SiteFooter} from '../src/site.js';
+import {isSiteRoute} from '../src/routes.js';
 import {platformHost,hostConfig} from './helpers/platform-host.js';
 import {createAccountService} from '../server/account-service.js';
 

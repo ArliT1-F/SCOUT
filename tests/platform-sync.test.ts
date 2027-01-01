@@ -10,7 +10,7 @@ import {normalizeConfig,type ScoutConfig} from '../server/config.js';
 import {GRACE_MS} from '../server/licensing.js';
 import {configHash,PlatformStore,type Tournament} from '../server/platform.js';
 import {PlatformDeviceService,PlatformSyncAgent,SyncOutbox,createMatchPack} from '../server/platform-sync.js';
-import {LauncherSyncStatus} from '../src/operator-tools.js';
+import {LauncherSyncStatus} from '../src/account-cards.js';
 import {createAccountService} from '../server/account-service.js';
 import {platformHost,hostConfig} from './helpers/platform-host.js';
 

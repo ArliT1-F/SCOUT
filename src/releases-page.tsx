@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {ArrowLeft, ArrowRight, ArrowUpRight, Check, Copy, Download, History, Package, Rss, ShieldCheck, ShieldAlert} from 'lucide-react';
 import {SiteNav, SiteFooter, useDocumentMeta} from './site';
 import {Markdown} from './markdown';
+import type {ReleaseRoute} from './routes';
 
 // scoutcs2.xyz/releases, /releases/<version>, /changelogs, and /api/updates/latest when a browser opens
 // it. App releases are releases/<version>.md in the repository merged with the releases published from
@@ -16,22 +17,6 @@ export interface ReleaseView {
  url:string|null;sha256:string|null;sizeBytes:number|null;verifiable:boolean;latest:boolean;
 }
 export interface UpdateOfferView {version:string;title?:string|null;url:string;notes:string;notesUrl?:string;sha256:string|null;sizeBytes:number|null;publishedAt:number|null}
-
-export type ReleaseRoute={kind:'list'}|{kind:'changelog'}|{kind:'channel'}|{kind:'detail';version:string};
-/** The release page a path asks for, or null when it is not one. */
-export function releaseRouteFor(path:string):ReleaseRoute|null{
- const trimmed=path.replace(/\/+$/,'')||'/';
- if(trimmed==='/releases') return {kind:'list'};
- if(trimmed==='/changelogs'||trimmed==='/changelog') return {kind:'changelog'};
- if(trimmed==='/api/updates/latest') return {kind:'channel'};
- const detail=/^\/releases\/([^/]+)$/.exec(trimmed);
- if(detail){
-  let version=detail[1];
-  try{version=decodeURIComponent(version)}catch{}
-  return {kind:'detail',version:version.replace(/^v/,'')};
- }
- return null;
-}
 
 export const formatDate=(ms:number|null)=>ms===null?null:new Date(ms).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
 export function formatSize(bytes:number|null){

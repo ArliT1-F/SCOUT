@@ -53,7 +53,7 @@ test('the wordmark pairs the mark with the name, and the glyph is gone',async()=
  assert.match(brand,/<svg/);
  assert.match(brand,/™/,'™ until the name is a registered trademark: ® on an unregistered mark is not allowed');
  assert.doesNotMatch(brand,/®/);
- for(const file of ['src/main.tsx','src/session.tsx','src/site.tsx','src/operator-tools.tsx','src/hud.tsx','src/stage.tsx','src/logo.tsx'])
+ for(const file of ['src/main.tsx','src/panel.tsx','src/session.tsx','src/site.tsx','src/operator-tools.tsx','src/hud.tsx','src/stage.tsx','src/logo.tsx'])
   assert.equal((await read(file)).includes('✳'),false,`${file} still renders the ✳ stand-in`);
  for(const asset of ['public/logo/scout-mark.svg','public/favicon.svg','public/favicon.png','public/apple-touch-icon.png'])
   assert.ok((await read(asset)).length>0,`${asset} should exist`);
