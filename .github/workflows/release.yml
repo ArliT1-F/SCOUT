@@ -1,0 +1,172 @@
+# SCOUT-Setup-<version>.exe, built by a runner rather than by hand.
+#
+# Run it from the Actions tab (Release → Run workflow), or push a tag (`git tag v0.2.0 && git push origin
+# v0.2.0`). It builds the installer with the same script an operator would run, proves on a real Windows
+# machine that the installer updates itself to a newer one, and leaves a DRAFT GitHub release with the
+# installer and its checksum. Nobody can download a draft: publishing it is a person's decision, made
+# after trying the installer (docs/RELEASE.md).
+#
+# Pull requests that change the installer, the shell or the updater run the build and the rehearsal
+# too, and create no release.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version for the installer, e.g. 0.2.0 (defaults to package.json)
+        required: false
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - installer/**
+      - scripts/build-installer.mjs
+      - scripts/rehearse-update.mjs
+      - server/updates.ts
+      - src-tauri/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  installer:
+    name: Build the Windows installer and rehearse an update
+    runs-on: windows-latest
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Decide the version
+        id: version
+        shell: pwsh
+        env:
+          ASKED: ${{ inputs.version }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          $manifest = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $version = if ($env:ASKED) { $env:ASKED } elseif ($env:TAG) { $env:TAG } else { $manifest }
+          $version = $version -replace '^v', ''
+          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "Version '$version' does not look like 0.2.0." }
+          "value=$version" >> $env:GITHUB_OUTPUT
+          $core = [version]($version -replace '-.*$', '')
+          "next=$($core.Major).$($core.Minor).$($core.Build + 1)" >> $env:GITHUB_OUTPUT
+          Write-Host "Building SCOUT-Setup-$version.exe"
+
+      - name: Rust (the launcher is a Tauri app)
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache cargo's downloads and the shell's target directory
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/**/Cargo.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Inno Setup (the wizard itself), unless the runner already has it
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+
+      - name: Shell tests (the same decision logic the installer ships)
+        run: cargo test --manifest-path src-tauri/core/Cargo.toml
+
+      # No cargo-tauri here: the script falls back to the Tauri CLI that npm ci installs.
+      - name: Package
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        shell: pwsh
+        run: node scripts/build-installer.mjs --version $env:VERSION
+
+      # The same program with the next version number, only to have something to update to.
+      - name: Package a pretend next version
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        shell: pwsh
+        run: node scripts/build-installer.mjs --version $env:NEXT --no-npm-ci --no-smoke-test --stage dist-stage-next --out dist-rehearsal
+
+      - name: Rehearse the update from this installer to the next
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+          NEXT: ${{ steps.version.outputs.next }}
+        shell: pwsh
+        run: node scripts/rehearse-update.mjs --current "dist-installer\SCOUT-Setup-$env:VERSION.exe" --next "dist-rehearsal\SCOUT-Setup-$env:NEXT.exe"
+
+      - name: Checksums
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          $name = "SCOUT-Setup-$env:VERSION.exe"
+          $hash = (Get-FileHash "dist-installer\$name" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name" | Out-File -Encoding ascii "dist-installer\SHA256SUMS.txt"
+          "``$name``: SHA-256 ``$hash``" >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: |
+            dist-installer/*.exe
+            dist-installer/SHA256SUMS.txt
+          if-no-files-found: error
+
+  draft:
+    name: Draft the GitHub release
+    if: github.event_name != 'pull_request'
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: out
+      - name: Create or refresh the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.installer.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          (cd out && sha256sum --check SHA256SUMS.txt)
+          # A published installer is never replaced: installed apps check it against the SHA-256 on the website.
+          state=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$state" = false ]; then
+            echo "::error::$tag is already published. Build a new version number instead."
+            exit 1
+          fi
+          if [ "$state" = true ]; then gh release delete "$tag" --yes; fi
+          {
+            # The release notes without their front matter, if there are any.
+            if [ -f "releases/$VERSION.md" ]; then
+              awk 'NR==1 && /^---/ {front=1; next} front && /^---/ {front=0; next} !front' "releases/$VERSION.md" \
+                | sed 's#](/#](https://www.scoutcs2.xyz/#g'
+              echo
+            fi
+            echo "Check the download against SHA256SUMS.txt. The installer is not code-signed, so Windows SmartScreen asks first (More info, then Run anyway)."
+          } > notes.md
+          flags=()
+          case "$VERSION" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$tag" "out/SCOUT-Setup-$VERSION.exe" out/SHA256SUMS.txt --draft --target "$GITHUB_SHA" \
+            --title "SCOUT $VERSION" --notes-file notes.md "${flags[@]}"
+          echo "Draft ready: try the installer, then publish it under Releases. Next step: node scripts/record-release.mjs $VERSION (docs/RELEASE.md)." >> "$GITHUB_STEP_SUMMARY"

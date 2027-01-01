@@ -75,6 +75,22 @@ test('the same or an older version is no update; automatic checks can be switche
  manager.stop();
 });
 
+test('a check that gets no answer is tried again soon; stopping ends the schedule',async t=>{
+ const dir=await mkdtemp(path.join(tmpdir(),'scout-updates-'));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ let calls=0;
+ // The website's host is asleep for the first two checks.
+ const sleeping=(async()=>{calls++;if(calls<3) throw new Error('asleep');return Response.json({release:{version:'0.3.0',url:'/a.exe'}})}) as unknown as typeof fetch;
+ const manager=new UpdateManager({current:'0.2.0',source:'https://x.test/api/updates/latest',dir,settingsFile:path.join(dir,'updates.json'),fetch:sleeping,firstCheckMs:5,retryMs:5});
+ // The schedule is unref'd, so something has to keep the process alive meanwhile.
+ const settle=()=>new Promise(resolve=>setTimeout(resolve,150));
+ manager.start();await settle();
+ assert.equal(calls,3,'two failures retried, then back to every few hours');
+ assert.equal(manager.view().available,true);assert.equal(manager.view().error,null);
+ calls=0;manager.start();manager.stop();await settle();
+ assert.equal(calls,0);
+});
+
 test('the shell gets the installer once, with the install command',async()=>{
  assert.match(shellReply(DEFAULT_SHELL_SETTINGS,1,[],'C:\\\\SCOUT\\\\config\\\\updates\\\\SCOUT-Setup-0.2.0.exe'),/^update_installer=C:.*\.exe\ncommand=install-update$/m);
  assert.doesNotMatch(shellReply(DEFAULT_SHELL_SETTINGS,1,[],'bad\npath.exe'),/update_installer/,'a path with a newline is never sent');

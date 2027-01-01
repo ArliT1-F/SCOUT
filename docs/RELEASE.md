@@ -6,14 +6,33 @@ config, the launcher, and the shortcuts to run them. `installer/README.md` descr
 it and how `scripts/build-installer.mjs` builds, self-checks and packs it. This document is about
 getting that file to the right people, and about what is *not* automated.
 
+## Cutting one, step by step
+
+1. **Set the version** everywhere it is written (`package.json`, `package-lock.json`, the three files in
+   `src-tauri/`, `installer/scout.iss`; `tests/release-version.test.ts` fails until they agree) and write
+   `releases/<version>.md` with `draft: true`. Merge that.
+2. **Build it**: GitHub → Actions → *Release* → *Run workflow*. It ends with a **draft** GitHub release that
+   nobody else can see, after installing the new build on a clean Windows machine and having it update
+   itself to a pretend next version (`scripts/rehearse-update.mjs`).
+3. **Try the draft's installer** on a real observer PC (the list at the end of this page).
+4. **Publish the draft** on GitHub, as the latest release unless it is a beta.
+5. **Record it**: `node scripts/record-release.mjs <version>` downloads the published installer, hashes it and
+   writes `url`, `sha256`, `size` and `date` into `releases/<version>.md`, taking it out of draft. Merging that
+   deploys the website, which is the moment approved accounts and installed apps are offered the version.
+
+Never replace the file of a published release: installed apps refuse a download that does not match the
+SHA-256 on the website. Build a new version instead. To withdraw a version, remove its `url` line.
+
+SCOUT 0.1.0 from October 2026 is older than the updater, so those machines need one install by hand.
+
 ## Two ways to build it
 
 | | |
 | --- | --- |
 | **By hand** | `npm run package:windows` on a Windows box with Node 20+, the Rust toolchain, the Tauri CLI, the Visual C++ linker (Build Tools for Visual Studio with the C++ workload — Rust's MSVC target cannot link without it) and Inno Setup 6.3+. `scripts\install-windows-build-tools.ps1` installs all of it, and `npm run package:windows:check` proves a machine without building; the packaging script itself now refuses to start, with the fix spelled out, when a piece is missing. Output: `dist-installer\SCOUT-Setup-<version>.exe`. Version defaults to `package.json`; override with `node scripts/build-installer.mjs --version 0.4.1`. |
-| **By the workflow** | `ci/release.yml` (copy it to `.github/workflows/` — see [`ci/README.md`](../ci/README.md) for why it is not there yet). Push a tag (`git tag v0.4.1 && git push origin v0.4.1`) or run the workflow by hand with a version. It installs the same toolchain, runs `cargo test` on the shell's decision logic, calls the same packaging script, writes `SHA256SUMS.txt`, uploads both as build artifacts, and creates (or updates) the GitHub release the file belongs to. |
+| **By the workflow** | `.github/workflows/release.yml`. Run it from the Actions tab, or push a tag (`git tag v0.4.1 && git push origin v0.4.1`). It installs the same toolchain, runs `cargo test` on the shell's decision logic, calls the same packaging script, rehearses an update, writes `SHA256SUMS.txt`, and leaves a draft GitHub release. Pull requests that touch the installer, the shell or the updater run the build and the rehearsal without creating a release. |
 
-The workflow changes nothing about the build: it runs `npm run package:windows` with a `--version`,
+The workflow changes nothing about the build: it runs `scripts/build-installer.mjs` with a `--version`,
 and that script refuses to produce an installer whose staged host does not answer the panel, the OBS
 page and a GSI push.
 
@@ -28,8 +47,9 @@ page and a GSI push.
    `/download/SCOUT-Setup-0.4.1.exe`) or an external URL (a CDN, an object store, a GitHub release).
    The host counts the downloads it serves, so the Operations tab answers "how is the beta going".
 2. **`SCOUT_DOWNLOAD_URL` on the host** — for a deployment that always points somewhere else.
-3. **The repository's releases** — the default (`DEFAULT_DOWNLOAD_URL` in `server/beta.ts`), which is
-   why a tag built by the workflow needs no configuration at all.
+3. **The repository's releases** — the default (`DEFAULT_DOWNLOAD_URL` in `server/beta.ts`), a
+   link to GitHub's page for the newest release that is not a prerelease, or to the list of all releases
+   when there is none.
 
 In hosted mode (`SCOUT_BETA_API_URL`) the account service owns the download; the one exception is a
 release published on the host, which still wins, because that is the file the operator is standing

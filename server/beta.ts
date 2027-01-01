@@ -40,7 +40,7 @@ export const MAX_REVOKE_REASON=280;
 // Printed on the dashboard and used by the download card. The installer publishes exactly this
 // asset name (`npm run package:windows`), so a GitHub release is a complete download story.
 export const DEFAULT_DOWNLOAD_URL='https://github.com/ArliT1-F/SCOUT/releases/latest';
-export const DEFAULT_DOWNLOAD_VERSION='SCOUT-Setup-0.1.0.exe';
+export const DEFAULT_DOWNLOAD_VERSION='SCOUT-Setup-0.2.0.exe';
 // Crockford-ish alphabet: no 0/O/1/I/L, so a code read off the launcher window and typed into a
 // browser cannot be mistyped into a different valid-looking code.
 const USER_CODE_ALPHABET='ABCDEFGHJKMNPQRSTUVWXYZ23456789';

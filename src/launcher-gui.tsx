@@ -28,6 +28,7 @@ export function AppHome({embedded=false,onOpenTab}:{embedded?:boolean;onOpenTab?
  const hostUrl=location.origin;
  const queryCode=new URLSearchParams(location.search).get('link')||'';
  const [hostOk,setHostOk]=useState<boolean|null>(null);
+ const [version,setVersion]=useState('');
  const [gsi,setGsi]=useState<any>(null);
  const [beta,setBeta]=useState<BetaStatus|null>(null);
  const [licence,setLicence]=useState<Licence|null>(null);
@@ -45,6 +46,7 @@ export function AppHome({embedded=false,onOpenTab}:{embedded?:boolean;onOpenTab?
   ]);
   if(cs2View) setCs2(cs2View);
   setHostOk(!!health?.ok);
+  if(health?.version) setVersion(String(health.version));
   if(status) setGsi(status.gsi||null);
   if(betaStatus) setBeta(betaStatus);
   if(licenceView) setLicence(licenceView);
@@ -261,7 +263,7 @@ export function AppHome({embedded=false,onOpenTab}:{embedded?:boolean;onOpenTab?
 
    {!embedded&&<footer style={{padding:'10px 18px',borderTop:'1px solid #2a2632',display:'flex',justifyContent:'space-between',gap:10,color:'#9a8eac',fontSize:11,flexWrap:'wrap'}}>
     <span>GSI only · No injection · External overlay</span>
-    <span><a href="/welcome" style={{color:'#f0a9e2'}}>scout website</a> · <a href="/" style={{color:'#f0a9e2'}}>control panel</a> · v0.1.0</span>
+    <span><a href="/welcome" style={{color:'#f0a9e2'}}>scout website</a> · <a href="/" style={{color:'#f0a9e2'}}>control panel</a>{version&&` · v${version}`}</span>
    </footer>}
   </div>
  );

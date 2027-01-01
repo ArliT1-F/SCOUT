@@ -2,7 +2,7 @@
 
 This page is for the person sitting at the observer machine, not for a programmer. It assumes you
 have Windows and the file the SCOUT website gave you after your account was approved:
-**`SCOUT-Setup-0.1.0.exe`** (the version in the name is whatever was released last). Nothing here
+**`SCOUT-Setup-0.2.0.exe`** (the version in the name is whatever was released last). Nothing here
 needs a command prompt, Node.js, or any programming tool.
 
 If you are the one *building* that installer, you want [RELEASE.md](RELEASE.md) instead.
