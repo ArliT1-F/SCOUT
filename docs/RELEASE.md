@@ -78,7 +78,7 @@ that builds.
 
 ## What is checked before a release goes out
 
-- `ci/ci.yml` on every push (installed as `.github/workflows/ci.yml`): `tsc --noEmit`, `vite build`, `npm test` (host, panel,
+- `.github/workflows/ci.yml` on every pull request and every push to `main`: `tsc --noEmit`, `vite build`, `npm test` (host, panel,
   beta, licensing, operations and the account service), and `cargo test` for
   `src-tauri/core` — the geometry, the plan, the configuration parser and the licence parser.
 - The packaging script's own smoke test: it starts the **staged** host and checks the panel, the OBS

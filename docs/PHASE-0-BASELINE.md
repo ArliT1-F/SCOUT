@@ -33,7 +33,7 @@ changed.
 | Persistent state | JSON/JSONL files (no ORM on the host): `config/*.json`, `config/beta/store.json`, `config/platform/store.json`, `recordings/audit.jsonl`, `recordings/matches.json` — all gitignored where they hold secrets |
 | Desktop runtime | Tauri v2 Windows shell (`src-tauri/`) — launcher GUI + transparent click-through overlay over the CS2 window; starts the bundled Node host itself |
 | Windows packaging | `scripts/build-installer.mjs` → staged tree (panel build, `tsc` server build, Tauri shell, Node runtime, WebView2 bootstrapper, smoke test) → Inno Setup 6.3+ wizard `SCOUT-Setup-<version>.exe` (`installer/scout.iss`) |
-| CI | `ci/ci.yml` + `ci/release.yml` (kept in `ci/` because the pushing token cannot create `.github/workflows/*`; copy documented in `ci/README.md`) |
+| CI | `.github/workflows/ci.yml` (active) + `ci/release.yml` (not installed; see `ci/README.md`) |
 
 ### Deployment surfaces (locked by `docs/SURFACES.md`)
 
