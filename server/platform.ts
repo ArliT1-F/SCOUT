@@ -21,6 +21,12 @@ export const DEFAULT_PLATFORM_SETTINGS:PlatformSettings={
  reviewNote:'Applications are reviewed by a human. If approved, we will email you a single-use invitation.',
  publicStatsEnabled:false,betaReviewers:[],version:1,updatedAt:0,updatedBy:'',
 };
+/** What browsers, overlays and linked devices may see. An explicit list: a new field stays private until it is added here. */
+export type PublicPlatformSettings=Omit<PlatformSettings,'betaReviewers'|'updatedBy'>;
+export function publicSettings(settings:PlatformSettings):PublicPlatformSettings{
+ const {mapRotation,maxTournamentsPerUser,applicationsOpen,reviewNote,publicStatsEnabled,version,updatedAt}=settings;
+ return {mapRotation,maxTournamentsPerUser,applicationsOpen,reviewNote,publicStatsEnabled,version,updatedAt};
+}
 export type MetricKind='kill'|'headshot'|'grenade'|'round'|'map'|'match';
 export const METRIC_KINDS:MetricKind[]=['kill','headshot','grenade','round','map','match'];
 export interface MetricTotals {kills:number;headshots:number;grenades:number;rounds:number;maps:number;matches:number}
